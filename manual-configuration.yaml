@@ -1,112 +1,122 @@
 # Gree Climate Integration - Manual Configuration Example
-# 
+#
 # This file contains all possible configuration options for the Gree Climate integration
 # when using YAML configuration instead of the UI config flow.
 #
 # Copy the sections you need to your configuration.yaml file.
+#
+# If an option is not provided the default values will be used.
+# For option lists, pass empty list ([]) to disable the option.
+#
+# How the YAML is applied
+#
+#   - The YAML is read at every start of Home Assistant.
+#   - It creates the config entry when it is missing and updates it when the YAML
+#     changed. An unchanged YAML causes no reload.
+#   - A device you remove from the YAML is removed from the config entry.
+#   - Each item in the list is one config entry. There can be only one item
+#     without a "cloud" block, because all local-only devices share one entry.
+#   - Do not change a YAML managed entry in the UI. The next restart puts the
+#     YAML values back.
+#   - A device that is already in another config entry is skipped. You get an
+#     error in the log and a repair issue.
+#   - A "cloud" block logs in to the Gree account only when no config entry
+#     stores the same email, region and password yet: on the first import, and
+#     again after you change one of those three values. Every login ends the
+#     other sessions of that account, so the Gree app logs you out. An
+#     unchanged "cloud" block reuses the stored session and does not log in.
+#
+# MAC address Format is lowercase without separators.
+# Upper case and ":" or "-" separators are accepted and cleaned up.
+#
+# For VRF units the MACs are:
+#   MAC: xxxxxxxxxxxxyy <14 chars>
+#   MAC Controller Local: zzzzzzzzzzzz <12 chars>
+#   MAC Controller Cloud: xxxxxxxxxxxx <12 chars, first from MAC>
+#
+# For single units the MACs are:
+#   MAC: xxxxxxxxxxxx <12 chars>
+#   MAC Controller Local: xxxxxxxxxxxx <12 chars, same as MAC>
+#   MAC Controller Cloud: xxxxxxxxxxxx <12 chars, same as MAC>
 
-gree:
-  # Name for the AC unit (required)
-  - name: "First AC"
-    
-    # IP Address of AC (required)
-    host: "192.168.1.101"
-    
-    # MAC address of the device (required)
-    # Format can be XX:XX:XX:XX:XX:XX, XX-XX-XX-XX-XX-XX, xxxxxxxxxxxx 
-    # or xxxxxxxxxxxx@yyyyyyyyyyyy (for VRF units) depending on your model
-    mac: "20-FA-BB-12-34-56"
-    
-    # Encryption version (optional, defaults to 1)
-    encryption_version: 1
-    
-    # Port number to connect to the device (optional, defaults to 7000)
-    # port: 7000
-    
-    # Custom encryption key (optional, auto-fetched if empty)
-    # If you have extracted your encryption key, you can specify it here
-    # encryption_key: "A1B2C3D4E5F6"
-    
-    # Device identifier (optional)
-    # This is not needed for all devices, can be sniffed if required
-    # uid: 123
-    
-    # Standard Home Assistant HVAC Modes to enable (optional)
-    # Default: ["auto", "cool", "dry", "fan_only", "heat", "off"]
-    # hvac_modes:
-    #   - "auto"
-    #   - "cool" 
-    #   - "dry"
-    #   - "fan_only"
-    #   - "heat"
-    #   - "off"
-    
-    # Fan modes (optional)
-    # Default: ["auto", "low", "medium_low", "medium", "medium_high", "high", "turbo", "quiet"]
-    # fan_modes:
-    #   - "auto"
-    #   - "low"
-    #   - "medium_low"
-    #   - "medium"
-    #   - "medium_high"
-    #   - "high"
-    #   - "turbo"
-    #   - "quiet"
-    
-    # Fan vertical swing modes (optional)
-    # Pass empty list ([]) to disable vertical swing
-    # Default: ["default", "swing_full", "fixed_upmost", "fixed_middle_up", "fixed_middle", "fixed_middle_low", "fixed_lowest", "swing_downmost", "swing_middle_low", "swing_middle", "swing_middle_up", "swing_upmost"]
-    # swing_modes:
-    #   - "default"
-    #   - "swing_full"
-    #   - "fixed_upmost"
-    #   - "fixed_middle_up"
-    #   - "fixed_middle"
-    #   - "fixed_middle_low"
-    #   - "fixed_lowest"
-    #   - "swing_downmost"
-    #   - "swing_middle_low"
-    #   - "swing_middle"
-    #   - "swing_middle_up"
-    #   - "swing_upmost"
-    
-    # Fan horizontal swing modes (optional)
-    # Pass empty list ([]) to disable horizontal swing
-    # Default: ["default", "swing_full", "fixed_leftmost", "fixed_middle_left", "fixed_middle", "fixed_middle_right", "fixed_rightmost"]
-    # swing_horizontal_modes:
-    #   - "default"
-    #   - "swing_full"
-    #   - "fixed_leftmost"
-    #   - "fixed_middle_left"
-    #   - "fixed_middle"
-    #   - "fixed_middle_right"
-    #   - "fixed_rightmost"
-          
-    # Keep AC always available in HA (optional, defaults to false)
-    # Disables connection checking - useful for devices that don't respond reliably
-    # disable_available_check: false
-    
-    # Display offset for temp sensor (optional, auto-detected if not set)
-    # Set to true to apply -40°C offset, false for no offset, or leave unset for auto-detection
-    # temp_sensor_offset: true
-
-    # Minimum value in °C to which temperature can be set (optional, defaults to 16°C).
-    # E.g. some units allows going down to 8 °C degree by degree instead of having separate
-    # 8 °C mode. Can be set higher too.
-    #
-    # Use this option only if your unit accepts temperatures below 16 °C. Other units change
-    # the target back to 16 °C.
-    # min_temp: 8
-
-# Example for multiple AC units:
-# gree:
-#   - name: "Living Room AC"
-#     host: "192.168.1.101"
-#     mac: "20-FA-BB-12-34-56"
-#     encryption_version: 2
-#   
-#   - name: "Bedroom AC" 
-#     host: "192.168.1.102"
-#     mac: "20-FA-BB-12-34-57"
-#     encryption_version: 1
-#     port: 7001
+gree_custom:
+    - cloud: # Info about a Gree cloud account | optional
+          email: "user@server.com" # User email | required | str
+          password: "my-password" # User password | required | str
+          region: "Europe" # Gree account region | required | str | options = ["Australia", "China Mainland", "East South Asia", "Europe", "India", "Latin America", "Middle East" ,"North America", "Russia", "South America"]
+      devices: # List of configured gree devices | required, at least one device
+          # Example of single unit
+          "20fabb123456": # MAC Address of the device | required | str | for a VRF sub-device write "<mac>@<controller mac>" so the local controller is known
+              connection: # optional, all keys below have a default
+                  scan_interval: 60 # Device polling rate | int >= 5 | default = 60
+                  disable_available_check: false # Change entity availability based on device connection | boolean | default = false
+                  encryption_key: "my_device_key" # Custom encryption key | str | default = "" <fetched from device>
+                  uid: 0 # User identifier of device owner which is not needed for all devices, can be sniffed if required | positive int | default = 0
+                  local: # optional, if omitted requires cloud
+                      mac_controller_local: "20fabb123456" # MAC Address of the local controller (see above) | optional | str | default = the device MAC, the first 12 characters of a VRF main device MAC ending in 00, or the part after "@" in the key. A VRF sub-device without "@" must set it
+                      host: "192.168.1.100" # IP Address of AC | required | str
+                      port: 7000 # Port number to connect to the device | int | default = 7000
+                      timeout: 10 # Seconds before a connection attempt times out | positive int (seconds) | default = 10
+                      encryption_version: "0" # The encryption version to use with the device | options = "0", "1", "2" | default = "0" <auto-detect>
+                      max_online_attempts: 3 # Number connection attempts made with device before it is marked as unavailable | positive int | default = 3
+                  cloud: # optional, if omitted requires local
+                      prefer_cloud: false # When local is present, prefer to use cloud | optional | bool | default = false
+                      mac_controller_cloud: "20fabb123456" # MAC Address of the cloud controller (see above) | optional | str | default = derived from the key the same way as mac_controller_local
+              options: # required
+                  name: "Gree AC" # Name for the AC unit | required | str
+                  hvac_modes: # Standard Home Assistant HVAC Modes to enable | list | options = ["auto", "cool", "dry", "fan_only", "heat", "off"] | default = all options
+                      - "auto"
+                      - "cool"
+                      - "dry"
+                      - "fan_only"
+                      - "heat"
+                      - "off"
+                  fan_modes: # Supported fan modes | list | options = ["auto", "low", "medium_low", "medium", "medium_high", "high", "turbo", "quiet"] | default = all except "turbo" and "quiet"
+                      - "auto"
+                      - "low"
+                      - "medium_low"
+                      - "medium"
+                      - "medium_high"
+                      - "high"
+                      - "turbo"
+                      - "quiet"
+                  swing_modes: # Supported vertical swing modes | list | options = ["default", "full_swing", "fixed_upper", "fixed_upper_middle", "fixed_middle", "fixed_lower_middle", "fixed_lower", "swing_lower", "swing_lower_middle", "swing_middle", "swing_upper_middle", "swing_upper"] | default = all options
+                      - "default"
+                      - "full_swing"
+                      - "fixed_upper"
+                      - "fixed_upper_middle"
+                      - "fixed_middle"
+                      - "fixed_lower_middle"
+                      - "fixed_lower"
+                      - "swing_lower"
+                      - "swing_lower_middle"
+                      - "swing_middle"
+                      - "swing_upper_middle"
+                      - "swing_upper"
+                  swing_horizontal_modes: # Supported horizontal swing modes | list | options = ["default", "full_swing", "left", "left_center", "center", "right_center", "right"] | default = all options
+                      - "default"
+                      - "full_swing"
+                      - "left"
+                      - "left_center"
+                      - "center"
+                      - "right_center"
+                      - "right"
+                  features: # Supported device features | list | options = ["beeper", "air", "xfan", "sleep", "eightdegheat", "lights", "light_sensor", "health", "uv_lamp", "anti_direct_blow", "powersave", "humidity_control", "auxiliary_heat"] | default = all options except "humidity_control" and "auxiliary_heat"
+                      - "beeper"
+                      - "air"
+                      - "xfan"
+                      - "sleep"
+                      - "eightdegheat"
+                      - "lights"
+                      - "light_sensor"
+                      - "health"
+                      - "uv_lamp"
+                      - "anti_direct_blow"
+                      - "powersave"
+                      - "humidity_control"
+                      - "auxiliary_heat"
+                  half_degrees: false # Set the target temperature in steps of 0.5 C | bool | default = false. Replaces target_temp_step, which still works for now: a step of 0.5 means true
+                  external_temperature_sensor: "sensor.living_room_temperature" # Sets a given temperature sensor as the sensor for the AC | str (Entity ID) | omit the key to not use one
+                  external_humidity_sensor: "sensor.living_room_humidity" # Sets a given humidity sensor as the sensor for the AC | str (Entity ID) | omit the key to not use one
+                  restore_states: true # Wether to restore the last HA state to device when HA starts | bool | default = true
+                  setpoint_memory: true # Remember the target temperature per mode and set it again on a mode change from Home Assistant, not for Auto | bool | default = true

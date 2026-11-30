@@ -1,0 +1,508 @@
+{
+    "config": {
+        "error": {
+            "unknown": "Something went wrong, please try again. If the issue persists, please check the logs.",
+            "cannot_connect": "Unable to connect to the device. Please check the device configuration and network connection and try again. If the issue persists, please check the logs.",
+            "cannot_bind": "Unable to bind the device. It was not possible to find the device encryption version or key. If the issue persists, please check the logs.",
+            "invalid_network": "Invalid CIDR. Example: 192.168.30.0/24",
+            "invalid_host": "Invalid IP address. Example: 192.168.30.50",
+            "network_too_large": "Network exceeds the maximum of 65536 hosts (a /16). Split into multiple CIDRs or list specific hosts.",
+            "too_many_targets": "The specified networks and hosts exceed the maximum of 65536 hosts (a /16). Split into multiple CIDRs or list specific hosts.",
+            "cloud_bad_login": "Login failed. Ensure the details are correct and try again.",
+            "cloud_unknown": "Error during login. Please check the logs and contact the developers",
+            "no_devices_selected": "Please select at least one device to continue",
+            "no_methods_selected": "Please select at least one discovery method",
+            "cannot_connect_mqtt": "Cannot connect to the Gree cloud (MQTT). Check the account details. If the error stays, check the logs for the reason the server gave."
+        },
+        "abort": {
+            "reconfigure_successful": "Devices reconfigured with success.",
+            "already_configured": "A device with this MAC address is already configured.",
+            "unique_id_mismatch": "The entry being configured does not match the configuration intent.",
+            "no_devices_to_add": "No new devices discovered. Adjust your discovery options and try again.",
+            "import_failed": "The YAML configuration could not be imported. See the repair issue and the log for the reason.",
+            "legacy_migration_started": "Your Gree 4.x devices are being moved to this integration. They show up in a few seconds, with the same entity IDs.",
+            "yaml_managed": "This entry is managed in configuration.yaml. Change the YAML and restart Home Assistant. Changes made here would be replaced at the next start.",
+            "reauth_successful": "The Gree account is logged in again.",
+            "already_in_progress": "A setup for this Gree account is already in progress."
+        },
+        "step": {
+            "user": {
+                "title": "Gree Climate Setup",
+                "description": "Choose how to discover your Gree device",
+                "data": {
+                    "discovery": "Discovery Method"
+                }
+            },
+            "cloud_add": {
+                "title": "Gree Account",
+                "description": "Enter the details to connect to your Gree account",
+                "data": {
+                    "email": "Email",
+                    "password": "Password",
+                    "region": "Region"
+                }
+            },
+            "local_add": {
+                "title": "Local Discovery",
+                "description": "Devices will be automatically discovered by scanning the available networks.\n\nIf you have devices on a different subnet or VLAN, enter one or more networks and/or specific IP addresses to probe via unicast. Inter-VLAN routing and firewall rules must allow UDP port 7000 from Home Assistant to the target subnet.",
+                "data": {
+                    "extra_scan_hosts": "Extra Hosts",
+                    "extra_scan_networks": "Extra Networks"
+                },
+                "data_description": {
+                    "extra_scan_hosts": "(IPs, e.g. 192.168.30.50, 192.168.30.51)",
+                    "extra_scan_networks": "(CIDRs, e.g. 192.168.20.0/24, 192.168.30.0/24)"
+                }
+            },
+            "device_picker": {
+                "title": "Discovered Devices",
+                "description": "Found {devices_found} Gree device(s). Select the devices you want to configure.\n\nWhen you look for devices again, this list only shows new devices and devices with a new local or cloud connection. Devices you do not select stay as they are. To remove a device, use Remove devices in the menu.",
+                "data": {
+                    "devices": "Devices"
+                }
+            },
+            "connection_options": {
+                "title": "Connection Options {device_idx} of {device_cnt}",
+                "description": "Configure the connection options that will use for the device:\n\n{device_name}\n\nDevices behind the same controller (VRF or zone controller) share the IP address, port and encryption version. When you change these during reconfigure, the other devices of that controller get the same values.",
+                "data": {
+                    "disable_available_check": "Disable Available Check",
+                    "encryption_key": "Encryption Key",
+                    "scan_interval": "Scan Interval",
+                    "uid": "User ID"
+                },
+                "data_description": {
+                    "encryption_key": "If left empty will be automatically discovered",
+                    "scan_interval": "Frequency of the device data polling (in seconds)",
+                    "uid": "The user ID number that owns the device. Can be 0 if not known"
+                },
+                "sections": {
+                    "local": {
+                        "name": "Local Connection Settings",
+                        "data": {
+                            "encryption_version": "Encryption Version",
+                            "host": "IP Address (discovered: {discovered_ip})",
+                            "mac_controller_local": "MAC of the local controller device (discovered: {discovered_mac_local})",
+                            "max_online_attempts": "Max Connection Attempts",
+                            "port": "Port",
+                            "timeout": "Connection Timeout"
+                        },
+                        "data_description": {
+                            "max_online_attempts": "The number of attempts to communicate with the device before it is marked as unavailable",
+                            "timeout": "The timeout for each of the connection attempts"
+                        }
+                    },
+                    "cloud": {
+                        "name": "Cloud Connection Settings",
+                        "data": {
+                            "mac_controller_cloud": "MAC of the cloud controller device (discovered: {discovered_mac_cloud})",
+                            "prefer_cloud": "Prefer Cloud Connection"
+                        },
+                        "data_description": {
+                            "prefer_cloud": "Devices prefer local connections. Check if you prefer this device to connect through the cloud"
+                        }
+                    }
+                }
+            },
+            "device_options": {
+                "title": "Device Features {device_idx} of {device_cnt}",
+                "description": "The Gree API doesn't have a reliable method of getting the supported features of a device. Please use the options below to the best of your knowledge about your device. Only add or turn on features that the unit's remote or the Gree app can set for your device.\n\n {device_name}",
+                "data": {
+                    "name": "Device Name",
+                    "hvac_modes": "HVAC Modes",
+                    "fan_modes": "Fan Speeds",
+                    "swing_modes": "Vertical Swing Modes",
+                    "swing_horizontal_modes": "Horizontal Swing Modes",
+                    "features": "Device Features and Modes",
+                    "half_degrees": "Use half-degrees °C",
+                    "external_temperature_sensor": "External Temperature Sensor",
+                    "external_humidity_sensor": "External Humidity Sensor",
+                    "restore_states": "Restore Entities",
+                    "setpoint_memory": "Remember Target Temperature per Mode"
+                },
+                "data_description": {
+                    "features": "On a zone of a zone controller, leave out Zone Switch if the zone must always stay open.",
+                    "external_temperature_sensor": "If set will replace the built-in HVAC temperature sensor for the Climate entity data",
+                    "external_humidity_sensor": "If set will replace the built-in HVAC humidity sensor for the Climate entity data",
+                    "restore_states": "If checked, when the integration is started the device will be overridden by previous states of the integration instead of using the current device state.",
+                    "setpoint_memory": "If checked, the target temperature of each mode is remembered and set again when the mode is changed from Home Assistant. On the AC unit of a zone controller it covers every zone, as the wall panel does. A unit keeps its own setting in Auto.",
+                    "half_degrees": "Set the target temperature in steps of 0.5 °C. Only turn this on when the unit's remote or the Gree app can set half degrees. Some units answer TemRec, StFahFlg, Add0.5 or Add0.1 and store a half degree, but still run at the whole degree: Home Assistant then shows 22.5 while the unit runs at 22. Fahrenheit is always in whole degrees."
+                }
+            },
+            "reconfigure": {
+                "title": "Reconfigure Devices",
+                "description": "This entry has {device_cnt} device(s). Pick what to do. Your changes are saved when you choose Save and reload.",
+                "menu_options": {
+                    "edit_device": "Edit a device",
+                    "rediscover": "Look for devices again",
+                    "remove_devices": "Remove devices",
+                    "finish": "Save and reload"
+                }
+            },
+            "rediscover": {
+                "title": "Look for Devices Again",
+                "description": "This logs in to your Gree account to find its devices. The login logs the Gree app out.\n\nYou are reconfiguring a entry with a cloud account. Do you want to look for local devices that match your cloud devices?",
+                "data": {
+                    "include_local": "Include local devices"
+                }
+            },
+            "edit_device": {
+                "title": "Edit a Device",
+                "description": "Pick the device to edit. If you do not change how it connects, the integration uses the running connection and does not log in to the Gree account.",
+                "data": {
+                    "devices": "Device"
+                }
+            },
+            "no_new_devices": {
+                "title": "No New Devices",
+                "description": "No new devices or new connections were found. The IP addresses of the devices that were found are updated.\n\nSubmit to go back to the menu. Your changes are saved when you choose Save and reload."
+            },
+            "remove_devices": {
+                "title": "Remove Devices",
+                "description": "Pick the devices to remove from this entry.",
+                "data": {
+                    "devices": "Devices"
+                }
+            }
+        }
+    },
+    "selector": {
+        "discovery": {
+            "options": {
+                "cloud": "Gree Cloud account",
+                "local": "Local network"
+            }
+        },
+        "encryption_version": {
+            "options": {
+                "0": "Auto-Detect",
+                "1": "V1",
+                "2": "V2"
+            }
+        },
+        "hvac_modes": {
+            "options": {
+                "auto": "Auto",
+                "cool": "Cool",
+                "dry": "Dry",
+                "fan_only": "Fan only",
+                "heat": "Heat",
+                "off": "Off"
+            }
+        },
+        "fan_modes": {
+            "options": {
+                "auto": "Auto",
+                "low": "Low",
+                "medium_low": "Medium-Low",
+                "medium": "Medium",
+                "medium_high": "Medium-High",
+                "high": "High",
+                "turbo": "Turbo",
+                "quiet": "Quiet"
+            }
+        },
+        "swing_modes": {
+            "options": {
+                "default": "Default",
+                "full_swing": "Swing in full range",
+                "fixed_upper": "Fixed in the highest position",
+                "fixed_upper_middle": "Fixed in the middle-up position",
+                "fixed_middle": "Fixed in the middle position",
+                "fixed_lower_middle": "Fixed in the middle-low position",
+                "fixed_lower": "Fixed in the lowest position",
+                "swing_lower": "Swing in the lowest region",
+                "swing_lower_middle": "Swing in the middle-low region",
+                "swing_middle": "Swing in the middle region",
+                "swing_upper_middle": "Swing in the middle-up region",
+                "swing_upper": "Swing in the highest region"
+            }
+        },
+        "swing_horizontal_modes": {
+            "options": {
+                "default": "Default",
+                "full_swing": "Swing in full range",
+                "left": "Fixed in the leftmost position",
+                "left_center": "Fixed in the middle-left position",
+                "center": "Fixed in the middle position",
+                "right_center": "Fixed in the middle-right position",
+                "right": "Fixed in the rightmost position"
+            }
+        },
+        "features": {
+            "options": {
+                "beeper": "Beeper",
+                "air": "Fresh Air",
+                "xfan": "X-Fan",
+                "sleep": "Sleep",
+                "eightdegheat": "8ºC Smart Heat",
+                "lights": "Display Light",
+                "health": "Health",
+                "uv_lamp": "UV Lamp",
+                "anti_direct_blow": "Anti Direct Blow",
+                "powersave": "Energy Saving",
+                "light_sensor": "Display Auto Brightness",
+                "faults": "Fault Detection",
+                "humidity_control": "Humidity Control",
+                "auxiliary_heat": "Auxiliary Heat",
+                "zone": "Zone Switch"
+            }
+        }
+    },
+    "device": {
+        "vrf_controller": {
+            "name": "VRF gateway {mac}"
+        },
+        "zone_controller": {
+            "name": "Zone controller {mac}"
+        }
+    },
+    "entity": {
+        "sensor": {
+            "indoor_temperature": {
+                "name": "Indoor Temperature"
+            },
+            "outdoor_temperature": {
+                "name": "Outdoor Temperature"
+            },
+            "room_humidity": {
+                "name": "Indoor Humidity"
+            },
+            "compressor_frequency": {
+                "name": "Compressor Frequency"
+            },
+            "compressor_temperature": {
+                "name": "Compressor Temperature"
+            },
+            "indoor_coil_temperature": {
+                "name": "Indoor Coil Temperature"
+            },
+            "outdoor_coil_temperature": {
+                "name": "Outdoor Coil Temperature"
+            }
+        },
+        "binary_sensor": {
+            "faults": {
+                "name": "Fault Detection"
+            },
+            "compressor_running": {
+                "name": "Compressor Running"
+            }
+        },
+        "climate": {
+            "hvac": {
+                "state_attributes": {
+                    "fan_mode": {
+                        "state": {
+                            "auto": "Auto",
+                            "low": "Low",
+                            "medium_low": "Medium-Low",
+                            "medium": "Medium",
+                            "medium_high": "Medium-High",
+                            "high": "High",
+                            "turbo": "Turbo",
+                            "quiet": "Quiet"
+                        }
+                    },
+                    "swing_mode": {
+                        "state": {
+                            "default": "Default",
+                            "full_swing": "Swing in full range",
+                            "fixed_upper": "Fixed in the highest position",
+                            "fixed_upper_middle": "Fixed in the middle-up position",
+                            "fixed_middle": "Fixed in the middle position",
+                            "fixed_lower_middle": "Fixed in the middle-low position",
+                            "fixed_lower": "Fixed in the lowest position",
+                            "swing_lower": "Swing in the lowest region",
+                            "swing_lower_middle": "Swing in the middle-low region",
+                            "swing_middle": "Swing in the middle region",
+                            "swing_upper_middle": "Swing in the middle-up region",
+                            "swing_upper": "Swing in the highest region"
+                        }
+                    },
+                    "swing_horizontal_mode": {
+                        "state": {
+                            "default": "Default",
+                            "full_swing": "Swing in full range",
+                            "left": "Fixed in the leftmost position",
+                            "left_center": "Fixed in the middle-left position",
+                            "center": "Fixed in the middle position",
+                            "right_center": "Fixed in the middle-right position",
+                            "right": "Fixed in the rightmost position"
+                        }
+                    }
+                }
+            }
+        },
+        "number": {
+            "target_temp_step": {
+                "name": "Temperature Step"
+            },
+            "humidity_control_target": {
+                "name": "Humidity Control Target"
+            },
+            "zone_target_temperature": {
+                "name": "Target Temperature"
+            }
+        },
+        "select": {
+            "temperature_units": {
+                "name": "Temperature Units"
+            },
+            "auxiliary_heat": {
+                "name": "Auxiliary Heat",
+                "state": {
+                    "off": "Off",
+                    "always_on": "Always On",
+                    "auto": "Auto"
+                }
+            },
+            "humidity_control": {
+                "name": "Humidity Control",
+                "state": {
+                    "disabled": "Disabled",
+                    "target_dry": "Normal Dry",
+                    "smart_dry": "Smart Dry",
+                    "continuous_dry": "Continuous Dry"
+                }
+            }
+        },
+        "switch": {
+            "auto_light": {
+                "name": "Auto Display Light"
+            },
+            "auto_xfan": {
+                "name": "Auto X-Fan"
+            },
+            "lights": {
+                "name": "Display Light"
+            },
+            "xfan": {
+                "name": "X-Fan"
+            },
+            "health": {
+                "name": "Health"
+            },
+            "uv_lamp": {
+                "name": "UV Lamp"
+            },
+            "powersave": {
+                "name": "Power Save"
+            },
+            "eightdegheat": {
+                "name": "Smart Heat 8ºC"
+            },
+            "sleep": {
+                "name": "Sleep"
+            },
+            "air": {
+                "name": "Fresh Air"
+            },
+            "anti_direct_blow": {
+                "name": "Anti Direct Blow"
+            },
+            "light_sensor": {
+                "name": "Display Auto Brightness"
+            },
+            "beeper": {
+                "name": "Beeper"
+            }
+        }
+    },
+    "exceptions": {
+        "turbo_availability": {
+            "message": "Turbo mode is only available in Cool and Heat modes."
+        },
+        "entity_unavailable": {
+            "message": "The entity is unavailable."
+        },
+        "generic": {
+            "message": "There was a problem performing the requested change, please consult the integration log."
+        },
+        "invalid_device_id": {
+            "message": "There was a problem performing the action. An invalid device was selected."
+        },
+        "entry_not_loaded": {
+            "message": "There was a problem performing the action. The configuration entry for the device is not loaded."
+        },
+        "config_entry_not_found": {
+            "message": "There was a problem performing the action. The configuration entry for the device was not found."
+        },
+        "invalid_config_data": {
+            "message": "There was a problem performing the action. The configuration entry has invalid data."
+        },
+        "humidity_mode_unavailable": {
+            "message": "Humidity Control is only available in Cool and Dry modes."
+        },
+        "continuous_dry_unavailable": {
+            "message": "Continuous Dry is only available in Dry mode."
+        },
+        "smart_dry_unavailable": {
+            "message": "Smart Dry is only available in Cool mode."
+        },
+        "remove_vrf_controller": {
+            "message": "This is a VRF controller. Delete its sub-units first, and the controller is deleted automatically."
+        },
+        "bad_credentials": {
+            "message": "The Gree cloud refused the stored login, and a new login with the stored account details failed. Log in again."
+        },
+        "no_account_info": {
+            "message": "The Gree account details of this entry are missing. Log in again."
+        },
+        "device_bind_failed": {
+            "message": "Cannot bind to the Gree device {mac}. Check the connection and the encryption key."
+        }
+    },
+    "issues": {
+        "device_connection_failed": {
+            "title": "Device connection failed",
+            "description": "Unable to connect to device {device}."
+        },
+        "yaml_import_failed": {
+            "title": "YAML import failed",
+            "description": "The YAML configuration for {item} could not be imported: {reason}"
+        },
+        "legacy_yaml": {
+            "title": "Update your Gree configuration from 4.x",
+            "description": "Some Gree devices still come from the configuration of Gree 4.x: the `gree:` block in `configuration.yaml`, or devices you set up in the 4.x UI while a YAML block manages the local devices. This version converts them at every start, so they keep working. This legacy import will be removed in a later version.\n\nComment out the `gree:` block, and keep it in case you want to go back to 4.x. Then paste the block below. If you already have a `gree_custom:` block, add the devices below under its `devices:` instead. Then restart Home Assistant. This message goes away when no device depends on the 4.x configuration any more.\n\n```yaml\n{yaml}\n```"
+        },
+        "legacy_folder": {
+            "title": "Remove the old Gree 4.x files",
+            "description": "The folder `custom_components/gree` from Gree 4.x is still installed. HACS does not remove it when it installs this version. The devices of Gree 4.x are moved to this integration, and the old 4.x config entries are disabled.\n\nDelete the folder `custom_components/gree` and restart Home Assistant. The old config entries stay disabled, so you can go back to 4.x. A separate repair lets you remove them."
+        },
+        "legacy_entries": {
+            "title": "Remove the old Gree 4.x config entries",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Remove the old Gree 4.x config entries",
+                        "description": "Your devices now run on this integration. The old config entries of Gree 4.x are kept, disabled, so you can go back to 4.x without setting it up again.\n\nSelect **Remove** to remove these old entries. After that, going back to 4.x means setting it up again.",
+                        "submit": "Remove"
+                    }
+                }
+            }
+        }
+    },
+    "services": {
+        "get_prop_values_all": {
+            "name": "Query all properties",
+            "description": "Query all properties of a Gree device",
+            "fields": {
+                "device_id": {
+                    "name": "Device ID"
+                }
+            }
+        },
+        "get_prop_values": {
+            "name": "Query properties",
+            "description": "Query properties of a Gree device",
+            "fields": {
+                "device_id": {
+                    "name": "Device ID"
+                },
+                "prop_list": {
+                    "name": "List of properties to query"
+                }
+            }
+        }
+    }
+}

@@ -1,212 +1,107 @@
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg?style=for-the-badge)](https://github.com/hacs/integration) [![Join our Discord](https://img.shields.io/badge/Discord-Join%20the%20chat-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/JPcBkvRhTS)
-
 # HomeAssistant-GreeClimateComponent
-Custom Gree climate component written in Python3 for Home Assistant. Controls ACs supporting the Gree protocol.
 
-For a comprehensive list of tested devices, see [Supported Devices](supported-devices.md).
+[![GitHub Release](https://img.shields.io/github/v/release/RobHofmann/HomeAssistant-GreeClimateComponent?sort=semver)](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/releases)
+[![License](https://img.shields.io/github/license/RobHofmann/HomeAssistant-GreeClimateComponent)](LICENSE)
+[![HACS](https://img.shields.io/badge/HACS-Default-orange.svg)](https://hacs.xyz)
+[![Home Assistant](https://img.shields.io/badge/Compatible-Home_Assistant_2026.11+-blue.svg)](https://www.home-assistant.io)
 
-Tested on Home Assistant 2025.6.3 
+[![Validate](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/actions/workflows/validate.yaml/badge.svg)](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/actions/workflows/validate.yaml)
+[![Lint](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/actions/workflows/lint.yml/badge.svg)](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/actions/workflows/lint.yml)
 
-**If you are experiencing issues please be sure to provide details about your device, Home Assistant version and what exactly went wrong.**
+Gree integration for Home Assistant. It controls Gree air conditioners, and the many brands that use the Gree protocol, over your local network or through the Gree cloud.
 
-Questions or want to chat? Join us on [Discord](https://discord.gg/JPcBkvRhTS). Please report bugs as a GitHub issue, not on Discord.
+[![Join our Discord](https://img.shields.io/badge/Discord-Join%20the%20chat-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/JPcBkvRhTS)
 
-This integration connects directly to your HVAC devices via their IP address on the local network, unlike the official mobile app, which establish a direct connection only during initial setup and subsequently operate through Gree’s servers.
-The integration attempts to obtain the encryption key by the initial setup protocol, which has been reverse-engineered.
+## 📖 Documentation
 
-Official mobile applications:
-- [Gree+ Android App](https://play.google.com/store/apps/details?id=com.gree.greeplus)
-- [Gree+ iOS App](https://apps.apple.com/app/gree/id1167857672)
-- [EWPE Smart Android App](https://play.google.com/store/apps/details?id=com.gree.ewpesmart)
-- [EWPE Smart iOS App](https://apps.apple.com/app/ewpe-smart/id1189467454)
+**[Complete documentation](docs/README.md)**, in the `docs/` folder of this repository:
 
-If your HVAC device was previously set up for remote access using a mobile app, the integration may fail to retrieve the encryption key automatically.
+- **[👤 User documentation](docs/README.md#user-documentation)**: installation, configuration, entities, actions, troubleshooting
+- **[🔧 Developer documentation](docs/README.md#developer-documentation)**: architecture, protocol, config entry, development
 
-To extract encryption keys from an account on Gree’s cloud server: https://github.com/luc10/gree-api-client
+**Quick links:**
+[Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Entities](docs/entities.md) · [Automation examples](docs/automation-examples.md) · [Troubleshooting](docs/troubleshooting.md) · [Supported devices](supported-devices.md) · [Releases](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/releases)
 
-To configure HVAC wifi (without the mobile app): https://github.com/arthurkrupa/gree-hvac-mqtt-bridge#configuring-hvac-wifi
+## ✨ Why this integration?
 
-## HACS
-This component is added to HACS default repository list.
+Home Assistant ships a `gree` integration that works on the local network only. This one goes further.
 
-## Config Flow - UI Configuration (recommended)
-The integration can be added from the Home Assistant UI.
-1. Navigate to **Settings** > **Devices & Services** and click **Add Integration**.
-2. Search for **Gree Climate** and fill in the desired `name`, `host`, `port` and `MAC address`.
-3. After setup you can open the integration options to configure additional parameters.
-4. Saving any changes in the options dialog automatically reloads the
-   integration, so new settings take effect immediately without
-   restarting Home Assistant.
+- **Local first, cloud when you need it.** Devices are controlled over UDP on your own network. The Gree cloud is there for devices you cannot reach, and to fetch device names and encryption keys during setup. See [connection methods](docs/connection-methods.md).
+- **The features on the remote.** X-Fan, Health, UV Lamp, Sleep, 8°C Smart Heat, Power Save, Anti Direct Blow, Fresh Air, Humidity Control, display light and brightness, beeper, Turbo and Quiet. Each one is a switch, select or fan mode. See [entities](docs/entities.md).
+- **Swing positions.** Twelve vertical and seven horizontal modes: fixed positions and partial swing ranges, not just on and off.
+- **Sensors.** Indoor and outdoor temperature, humidity and fault detection, when the unit has them. An external sensor can replace the unit's own reading in the climate entity. That changes only what Home Assistant shows; the unit keeps using its own sensor.
+- **Works across VLANs.** Add networks or hosts to the discovery, and they are probed with unicast. See [local discovery](docs/configuration.md#local-discovery).
+- **VRF systems.** A controller with several indoor units is discovered and set up as separate devices.
+- **Built for real firmware.** Both encryption versions, detected by itself. The request limit of each firmware is measured at bind time, so units that choke on large requests still work. A changed IP is picked up from DHCP or by rediscovery.
+- **Set up your way.** A UI flow with reconfigure, or a `gree_custom:` block in YAML. See [configuration](docs/configuration.md).
+- **Diagnostics.** A diagnostics download, repair issues, and two actions that read raw device properties. See [actions](docs/actions.md).
 
-### Cross-VLAN Discovery
-Standard discovery relies on UDP broadcast, which routers do not forward between VLANs. If your AC is in a different subnet than Home Assistant, pick **Discover devices on other VLANs/subnets** on the first setup screen and enter one or both of the following:
+## 🚀 Quick start
 
-- **Networks**: comma-separated CIDRs to sweep via unicast, e.g. `192.168.30.0/24` or `10.10.20.0/24, 10.10.30.0/24`.
-- **Hosts**: comma-separated individual IPs, e.g. `192.168.30.50, 192.168.30.51`.
+### Step 1: install with HACS
 
-Each address is probed directly with a UDP unicast packet on port 7000, so inter-VLAN routing and any firewall between Home Assistant and the target subnet must allow UDP/7000.
+[HACS](https://hacs.xyz/) must be installed. Then click the button, or search for **Gree** in HACS.
 
-Limits and notes:
-- A single network (and the combined total across networks + hosts) may contain at most 65,536 addresses — i.e. a `/16` like `192.168.0.0/16`. Anything larger (e.g. `10.0.0.0/8`, `172.16.0.0/12`) must be split into multiple CIDRs or covered by the hosts field. Scanning a whole /16 fires tens of thousands of UDP packets and can stress consumer routers — prefer the narrowest CIDR you can identify.
-- Values entered during one setup are remembered for the duration of the Home Assistant session, so adding several devices in a row does not require retyping.
-- Broadcast discovery on the local VLAN still runs alongside the unicast scan, so units on the same subnet as Home Assistant are also found.
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=RobHofmann&repository=HomeAssistant-GreeClimateComponent&category=integration)
 
-## Manual Installation
+1. Click **Download**.
+2. Restart Home Assistant.
 
+### Step 2: add the integration
 
-1. *(Skip if using HACS)* Copy the `custom_components` folder to your own hassio `/config` folder.
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=gree_custom)
 
-2. **YAML Configuration:** See [`manual-configuration.yaml`](manual-configuration.yaml) for a complete configuration example with all available options and detailed comments.
+Or by hand: **Settings** > **Devices & Services** > **Add Integration** > search for **Gree Climate**.
 
-   Basic example:
-   ```yaml
-   gree:
-     - name: "First AC"
-       host: "192.168.1.101"
-       mac: "20-FA-BB-12-34-56"
-       encryption_version: 2
-   ```
+1. Pick **Local network**, **Gree Cloud account**, or both.
+2. Pick the devices from the list.
+3. Check the connection options and the features of each device. The defaults work for most units.
 
-3. In your configuration.yaml add the following:
+### Step 3: done
 
-   ```yaml
-   climate: !include your_configuration.yaml
-   ```
+Your devices are under **Settings** > **Devices & Services** > **Gree Climate**. Each one has a climate entity, sensors and switches. See [entities](docs/entities.md) for what they do, and [automation examples](docs/automation-examples.md) for ideas.
 
-4. *(Optional)* Add info logging to this component (to see if/how it works)
+📖 **[Full installation guide](docs/installation.md)** · **[Full configuration guide](docs/configuration.md)**
 
-   ```yaml
-   logger:
-     default: error
-     logs:
-       custom_components.gree: debug
-       custom_components.gree.climate: debug
-   ```
+## ⚠️ Known limitations
 
-5. *(Optional)* Provide encryption key if you have it or feel like extracting it.
+- **HVAC action on multi-split units:** when one outdoor unit serves several indoor units, the unit only reports that the compressor runs, not for which indoor unit. So every indoor unit in Heat or Cool shows heating or cooling while only one of them works. See [entities](docs/entities.md).
+- **HVAC action in Auto:** the unit does not report whether it heats or cools, so the action is unknown while the compressor runs. The room temperature cannot tell either, because a unit keeps working a few degrees past its target.
 
-   One way is to pull the sqlite db from android device like described here:
+## ❓ Help and support
 
-   https://stackoverflow.com/questions/9997976/android-pulling-sqlite-database-android-device
+- 💬 **[Discord](https://discord.gg/JPcBkvRhTS)**: questions and chat with other users and the maintainers. Report bugs as a GitHub issue, not on Discord.
+- 🔧 **[Troubleshooting](docs/troubleshooting.md)**: debug logging, repair issues, common errors, and how to report a bug
+- 🔑 **[Encryption key](docs/encryption-key.md)**: when the integration cannot get the device key by itself
+- 📋 **[Supported devices](supported-devices.md)**: units that are known to work, and how to add yours
+- 🐛 **[Report an issue](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues/new/choose)**: read [Troubleshooting](docs/troubleshooting.md) first, it says what to include
 
-   ```bash
-   adb backup -f ~/backup.ab -noapk com.gree.ewpesmart
-   dd if=data.ab bs=1 skip=24 | python -c "import zlib,sys;sys.stdout.write(zlib.decompress(sys.stdin.read()))" | tar -xvf -
-   sqlite3 data.ab 'select privateKey from db_device_20170503;' # but table name can differ a little bit.
-   ```
+## 🤝 Contributing
 
-   Write it down in `climate.yaml`: `encryption_key: <key>`.
+Contributions are welcome. Start with the [contributing guidelines](CONTRIBUTING.md) and the [developer documentation](docs/README.md#developer-documentation).
 
-   > If you are getting an UTF-8  error (like: "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xda in position 1: invalid continuation byte"), see https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues/318.
+- **[Development](docs/development.md)**: the devcontainer, lint, the test suite, debug logs, releases
+- **[Architecture](docs/architecture.md)**: where the code lives and how a device comes to life
+- **[Protocol notes](docs/protocol.md)**: what real units do on the wire
+- **[AGENTS.md](AGENTS.md)**: the entry point for coding agents
 
-6. *(Optional)* Provide the `uid` parameter (can be sniffed). This is not needed for all devices.
+## 🤖 Development note
 
-7. *(Optional)* You can set custom icons by modifying the icon translation file `icons.json`. Refer to this documentation: https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/icon-translations/
+Most of this integration was written by hand. Recent work uses AI coding tools more and more, with every change reviewed by the maintainers. Portions of the code, the debugging and the documentation were produced that way. AI helps us move faster, but it can miss an edge case, so if you hit one, [open an issue](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues/new/choose).
 
-## Additional Sensors
+Quality is guarded by Ruff, Pylint and Mypy, a pytest suite for the protocol layer, and tests against real units.
 
-The integration supports additional sensors if your Gree device has them:
+## 📄 License
 
-### Outside Temperature Sensor
-If your AC unit has an outside temperature sensor, it will be automatically detected and exposed as:
-- **Climate entity attribute**: `outside_temperature` (accessible via `{{ state_attr('climate.your_ac', 'outside_temperature') }}`)
-- **Separate sensor entity**: `sensor.your_ac_outside_temperature`
+This project is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
 
-### Humidity Sensor  
-If your AC unit has a built-in room humidity sensor, it will be automatically detected and exposed as:
-- **Climate entity attribute**: `room_humidity` (accessible via `{{ state_attr('climate.your_ac', 'room_humidity') }}`)
-- **Separate sensor entity**: `sensor.your_ac_room_humidity`
-
-## Available Switches and Controls
-
-The integration exposes various entities to configure additional features of your Gree AC unit. All entities are created by default when the integration is set up, but their availability depends on the current HVAC mode and status. Entity availability may also vary depending on your specific Gree AC model and firmware version. These controls allow you to toggle special modes and adjust settings:
-
-### Basic Control Switches
-- **X-Fan**: Enables or disables the X-Fan mode for extra drying when turning off
-- **Lights**: Controls the display lights on the air conditioner unit  
-- **Health**: Enables or disables the Health mode for air ionization and purification
-- **Beeper**: Controls the beeper sounds from the air conditioner unit. When enabled, the unit will make sounds for button presses and status changes
-
-### Energy and Comfort Switches
-- **Power Save**: Enables or disables the power saving mode for energy efficiency. Only available in cooling mode
-- **8°C Heat**: Enables or disables the 8°C heating mode for frost protection. Only available in heating mode
-- **Sleep**: Enables or disables the sleep mode for comfortable overnight operation. Only available in cooling or heating mode
-- **Air**: Enables or disables the fresh air circulation mode. On units with an optional ventilation module (e.g. Gree Airy two-way ventilation), this can run while the AC is off; fan speed is still controlled via the climate fan mode.
-
-### Advanced Control Switches
-- **Anti Direct Blow**: Prevents direct air flow from blowing on people by adjusting the air deflector position
-- **Light Sensor**: Enables or disables light sensor for automatic brightness. Requires lights to be enabled
-
-### Configuration Controls
-
-- **Half-degree via Add0.5**: Switch between Celsius half-degree control via `Add0.5` (on) and `TemRec` (off) in the device page's Configuration section. Available when the device reports `Add0.5` and Home Assistant uses Celsius; reporting the field does not guarantee that the device supports half-degree setpoints. Defaults to off and remembers your choice after restart. Enable it if your device supports half-degree setpoints via `Add0.5`. Switching changes how temperatures are sent and displayed without changing the AC setpoint. Set **Temperature Step** to `0.5` separately to adjust the target by half a degree.
-- **Auxiliary heat**: Select Off, Always on, or Auto for auxiliary electric heating. Available in heating or auto mode when the device reports `AssHt` (`0` = Off, `1` = Always on, `2` = Auto). Support is probed before adding `AssHt` to regular state polls. This mapping was verified on one device; other models may differ. The selection follows the device's reported state rather than restoring a saved value on startup.
-- **Auto X-Fan**: Automatically controls the X-Fan mode based on HVAC operations. When enabled, X-Fan will automatically turn on in cooling and dry modes. *Note: This is an integration feature, not an actual AC unit state*
-- **Auto Light**: Automatically controls the display lights based on HVAC operations. When enabled, lights will turn on/off with the AC unit. *Note: This is an integration feature, not an actual AC unit state*
-- **Temperature Step**: Sets the increment step for adjusting the target temperature. This allows you to configure how much the temperature changes when using the up/down controls in Home Assistant
-- **External Temperature Sensor**: Select a temperature sensor entity to use instead of the built-in AC sensor. Choose 'None' to use the built-in sensor. This is useful if you have a more accurate room temperature sensor that you want the AC to use for temperature readings
-
-## Credits
+## 🙏 Credits
 
 This project is based on the work of several contributors and projects:
 
+- [greeclimate-js](https://github.com/davo22/greeclimate-js) - TypeScript library for controlling Gree-based mini-split air conditioning systems
+- [greeclimate](https://github.com/davo22/greeclimate) - A fully async Python3 based package for controlling Gree based ACs and heat pumps
 - [gree-remote](https://github.com/tomikaa87/gree-remote) - Gree air conditioner remote control protocol
-- [Home Assistant Developer Documentation](https://developers.home-assistant.io/) - Official development guidelines and best practices
-
-## Issues
-
-For questions, use [Discord](https://discord.gg/JPcBkvRhTS). Bugs go in a GitHub issue, so others can find them later.
-
-Due to the many issues being created revolving "TimeOut"/"Cannot connect" errors, I will be closing these. Feel free to make a PR fixing your TimeOut/Cannot connect error.
-More information on the "why" can be found here: https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues/405#issuecomment-4300110823
-
-### Reading the failure message
-
-When all attempts fail, the component now probes the device once more to work out *why*, and the
-log says which of three situations you are in. Please check this before opening an issue.
-
-**"The device REFUSED the request (ICMP port unreachable)"**
-The device is on the network but nothing is listening on UDP 7000, so it is not running the local
-Gree protocol at all. This is typically a WiFi module whose firmware ships without local control,
-in which case there is nothing to fix on this side; the unit is cloud-only. Retrying, changing the
-encryption version or re-pairing will not help.
-
-**"the device DID answer a plain discovery probe"**
-The port is open and the device is talking, so the network is fine and the *encrypted* exchange is
-what is failing. Look at the device key and `encryption_version` rather than at connectivity. This
-message also reports the WiFi module's `hid` and `ver`; please include them in any issue.
-
-**"No response of any kind"**
-Nothing came back at all: wrong IP address, a firewall or VLAN in between, the device is offline,
-or a cloud-only module that drops the request silently. Start with the usual network
-troubleshooting, but note the last case: **not** getting the REFUSED message does not prove your
-module supports local control. Many modules never send an ICMP error, so a cloud-only unit can
-look identical to a wrong IP address.
-
-### What to include when reporting a connection issue
-
-The WiFi module firmware, not the AC model, is what decides whether local control works. Two
-fields identify it, and they are the most useful thing you can send:
-
-- `hid` - the module's firmware image name, for example `362001000748+U-CS532Z(LT)V3.75.bin`
-- `ver` - the module's protocol version, for example `V1.2.1`
-
-If the integration loads at all, both appear in the "DID answer a plain discovery probe" error.
-Otherwise ask the device directly from any machine on the same network:
-
-```bash
-python3 - <<'EOF'
-import base64, json, socket
-from Crypto.Cipher import AES  # pip install pycryptodome
-IP = "192.168.1.50"  # your device
-s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)
-s.sendto(b'{"t":"scan"}', (IP, 7000))
-pack = json.loads(s.recvfrom(64000)[0])["pack"]
-raw = AES.new(b"a3K8Bx%2r8Y7#xDh", AES.MODE_ECB).decrypt(base64.b64decode(pack))
-txt = raw.decode("utf-8", "ignore")
-info = json.loads(txt[: txt.rindex("}") + 1])
-print({k: info.get(k) for k in ("hid", "ver", "brand", "model")})
-EOF
-```
-
-No output means the device did not answer discovery either, which is itself worth reporting.
+- [greeclimate](https://github.com/cmroche/greeclimate) - Python package for controlling Gree based minisplit systems
+- [gree-api-client](https://github.com/luc10/gree-api-client) - Python client for the Gree API
+- [Home Assistant Developer Documentation](https://developers.home-assistant.io) - Official development guidelines and best practices

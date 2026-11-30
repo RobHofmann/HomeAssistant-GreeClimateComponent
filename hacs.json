@@ -1,6 +1,4 @@
 {
-  "name": "Gree A/C",
-  "content_in_root": false,
-  "zip_release": false,
-  "render_readme": true
+    "name": "Gree A/C",
+    "homeassistant": "2026.11"
 }

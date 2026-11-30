@@ -1,0 +1,25 @@
+# Dev and lint tooling, with no version pins. The devcontainer installs Home
+# Assistant core from source first, and these resolve to whatever that core
+# pins. requirements_test.txt adds the exact pins for CI and plain runs.
+
+# Linting / formatting (same tool HA core uses)
+ruff
+
+# Additional static analysis - HA core's CI also runs these
+pylint
+mypy
+
+# Tests. pytest-homeassistant brings pytest and pytest-asyncio, and is not
+# listed here: the devcontainer installs it from the Home Assistant core
+# checkout, and requirements_test.txt pins it for everything else.
+pytest-timeout
+
+# Integration dependencies (from manifest)
+asyncio-dgram
+aiomqtt
+pydantic
+
+# Home Assistant brings these at runtime. The tests import the protocol layer
+# on its own, so they have to be here as well.
+aiohttp
+cryptography

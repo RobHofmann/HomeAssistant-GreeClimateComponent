@@ -1,0 +1,37 @@
+{
+    "domain": "gree_custom",
+    "name": "Gree A/C",
+    "categories": ["climate.heat_pumps_air_conditioning"],
+    "codeowners": ["@robhofmann"],
+    "config_flow": true,
+    "dependencies": ["network"],
+    "dhcp": [
+        {
+            "registered_devices": true
+        },
+        {
+            "macaddress": "0447CA*"
+        },
+        {
+            "macaddress": "502CC6*"
+        },
+        {
+            "macaddress": "580D0D*"
+        },
+        {
+            "macaddress": "7CB8E6*"
+        },
+        {
+            "macaddress": "9424B8*"
+        },
+        {
+            "macaddress": "C03937*"
+        }
+    ],
+    "documentation": "https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent",
+    "integration_type": "hub",
+    "iot_class": "local_polling",
+    "issue_tracker": "https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues",
+    "requirements": ["asyncio_dgram", "aiomqtt", "pydantic"],
+    "version": "5.0.0-alpha.119"
+}

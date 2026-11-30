@@ -1,0 +1,508 @@
+{
+    "config": {
+        "error": {
+            "unknown": "Ocorreu algo de errado, tente novamente. \nSe o problema persistir, verifique os registos.",
+            "cannot_connect": "Não foi possível ligar ao dispositivo. \nVerifique a configuração do dispositivo e a conexão de rede e tente novamente. \nSe o problema persistir, verifique os registos.",
+            "cannot_bind": "Não foi possível encontrar uma combinação da versão de encriptação e chave do dispositivo válida. Se o problema persistir, verifique os registos.",
+            "invalid_network": "CIDR inválido. Exemplo: 192.168.30.0/24",
+            "invalid_host": "Endereço IP inválido. Exemplo: 192.168.30.50",
+            "network_too_large": "Uma das redes introduzidas excede o número máximo de dispositivos (65536, rede /16). Divida a rede em múltiplos CIDRs ou especifique os dispositivos.",
+            "too_many_targets": "As redes e hosts especificados excedem o máximo de 65536 hosts (rede /16). Divida em vários CIDRs ou especifique os dispositivos.",
+            "cloud_bad_login": "Falha no login. \nCertifique-se de que os detalhes estejam corretos e tente novamente.",
+            "cloud_unknown": "Erro durante o login. \nVerifique os registos e entre em contato com os desenvolvedores",
+            "no_devices_selected": "Selecione pelo menos um dispositivo para continuar",
+            "no_methods_selected": "Selecione pelo menos um método de procura",
+            "cannot_connect_mqtt": "Não foi possível ligar à cloud da Gree (MQTT). Verifique os dados da conta. Se o erro persistir, verifique nos registos o motivo indicado pelo servidor."
+        },
+        "abort": {
+            "reconfigure_successful": "Dispositivos reconfigurados com sucesso",
+            "already_configured": "Um dispositivo com o este endere;o MAC j]a est]a configurado.",
+            "unique_id_mismatch": "A entrada a ser configurada não corresponde o tipo de configuração.",
+            "no_devices_to_add": "Não foram encontrados novos dispositivos. Ajuste as opções de procura e tente de novo.",
+            "import_failed": "A configuração YAML não pôde ser importada. Consulte as correções sugeridas e o log para saber o motivo.",
+            "legacy_migration_started": "Os seus dispositivos Gree da versão 4.x estão a ser migrados para a nova versão. Eles irão aparecer dentro de segundos, com os mesmos IDs de entidade.",
+            "yaml_managed": "Esta entrada é gerida no configuration.yaml. Altere o YAML e reinicie o Home Assistant. As alterações feitas aqui seriam substituídas no próximo arranque.",
+            "reauth_successful": "A conta Gree tem sessão iniciada novamente.",
+            "already_in_progress": "Já está em curso uma configuração para esta conta Gree."
+        },
+        "step": {
+            "user": {
+                "title": "Configuração Gree",
+                "description": "Escolha onde procurar os seus dispositivos Gree",
+                "data": {
+                    "discovery": "Método de procura"
+                }
+            },
+            "cloud_add": {
+                "title": "Conta Gree",
+                "description": "Introduza os detalhes para se conectar à sua conta Gree",
+                "data": {
+                    "email": "Email",
+                    "password": "Palavra-passe",
+                    "region": "Região"
+                }
+            },
+            "local_add": {
+                "title": "Procura Local",
+                "description": "Os dispositivos serão procurados automaticamente ao nas redes disponíveis.\n\nSe tiver dispositivos numa sub-rede ou VLAN diferente, insira uma ou mais redes e/ou endereços IP específicos para procura via unicast. O encaminhamento entre VLANs e as regras de firewall devem permitir a porta UDP 7000 do Home Assistant para a sub-rede de destino.",
+                "data": {
+                    "extra_scan_hosts": "Dispositivos Extra",
+                    "extra_scan_networks": "Redes Extra"
+                },
+                "data_description": {
+                    "extra_scan_hosts": "(IPs, por exemplo, 192.168.30.50, 192.168.30.51)",
+                    "extra_scan_networks": "(CIDRs, por exemplo, 192.168.20.0/24, 192.168.30.0/24)"
+                }
+            },
+            "device_picker": {
+                "title": "Dispositivos encontrados",
+                "description": "Foram encontrado(s) {devices_found} dispositivo(s) Gree.\nSelecione os dispositivos que deseja configurar.\n\nAo procurar dispositivos novamente, esta lista só mostra dispositivos novos e dispositivos com uma nova ligação local ou na nuvem. Os dispositivos que não selecionar ficam como estão. Para remover um dispositivo, use Remover dispositivos no menu.",
+                "data": {
+                    "devices": "Dispositivos"
+                }
+            },
+            "connection_options": {
+                "title": "Opções de Ligação {device_idx} de {device_cnt}",
+                "description": "Configure as opções de ligação que serão utilizadas para o dispositivo:\n\n{device_name}\n\nOs dispositivos atrás do mesmo controlador (VRF ou controlador de zonas) partilham o endereço IP, a porta e a versão de encriptação. Se os alterar durante a reconfiguração, os outros dispositivos desse controlador recebem os mesmos valores.",
+                "data": {
+                    "disable_available_check": "Desativar Verificação de Disponibilidade",
+                    "encryption_key": "Chave de Encriptação",
+                    "scan_interval": "Taxa de Atualização",
+                    "uid": "ID de Utilizador"
+                },
+                "data_description": {
+                    "encryption_key": "Se deixado em branco será detetada automaticamente",
+                    "scan_interval": "Frequência de atualização dos dados do dispositivo (em segundos)",
+                    "uid": "O número de ID do utilizador que possui o dispositivo. Pode ser 0 se não for conhecido"
+                },
+                "sections": {
+                    "local": {
+                        "name": "Configurações de conexão local",
+                        "data": {
+                            "encryption_version": "Versão de Encriptação",
+                            "host": "Endereço IP (encontrado: {discovered_ip})",
+                            "mac_controller_local": "MAC do dispositivo controlador local (encontrado: {discovered_mac_local})",
+                            "max_online_attempts": "Máximo de Tentativas de Ligação",
+                            "port": "Porta",
+                            "timeout": "Tempo Limite de Ligação"
+                        },
+                        "data_description": {
+                            "max_online_attempts": "Número máximo de tentativas de comunicação com o dispositivo antes de ele ser marcado como indisponível",
+                            "timeout": "Tempo limite de espera das respostas de cada ligação ao dispositivo"
+                        }
+                    },
+                    "cloud": {
+                        "name": "Configurações de conexão cloud",
+                        "data": {
+                            "mac_controller_cloud": "MAC do dispositivo controlador da cloud (encontrado: {discovered_mac_cloud})",
+                            "prefer_cloud": "Preferir ligação por cloud"
+                        },
+                        "data_description": {
+                            "prefer_cloud": "Os dispositivos preferem ligações locais. Ativar se prefere que este dispositivo se ligue através da cloud"
+                        }
+                    }
+                }
+            },
+            "device_options": {
+                "title": "Funcionalidades do Dispositivo {device_idx} de {device_cnt}",
+                "description": "A API da Gree não fornece um método robusto para obter as funcionalidades de um dispositivo. Por favor, use as opções abaixo com base nos seus conhecimentos sobre o dispositivo. Adicione ou ative apenas as funcionalidades que o comando ou a app Gree conseguem definir no seu dispositivo.\n\n{device_name}",
+                "data": {
+                    "name": "Nome do Dispositivo",
+                    "hvac_modes": "Modos de Climatização",
+                    "fan_modes": "Velocidades da Ventoinha",
+                    "swing_modes": "Modos de Oscilamento Vertical",
+                    "swing_horizontal_modes": "Modos de Oscilamento Horizontal",
+                    "features": "Outras Funcionalidades e Modos",
+                    "half_degrees": "Usar meios graus °C",
+                    "external_temperature_sensor": "Sensor de Temperatura",
+                    "external_humidity_sensor": "Sensor de Humidade",
+                    "restore_states": "Restaurar Entidades",
+                    "setpoint_memory": "Memorizar Temperatura Alvo por Modo"
+                },
+                "data_description": {
+                    "features": "Numa zona de um controlador de zonas, deixe de fora o Interruptor de Zona se a zona tiver de ficar sempre aberta.",
+                    "external_temperature_sensor": "Se definido, substitui o sensor integrado de temperatura interior do dispositivo",
+                    "external_humidity_sensor": "Se definido, substitui o sensor integrado de humidade interior do dispositivo",
+                    "restore_states": "Se ativo, quando a integração é iniciada, o estado do dispositivo será reposto para o último estado observado na integração.",
+                    "setpoint_memory": "Se ativo, a temperatura alvo de cada modo é memorizada e definida novamente quando o modo é alterado a partir do Home Assistant. Na unidade de AC de um controlador de zonas abrange todas as zonas, tal como o painel de parede. Em Automático, a unidade mantém a sua própria definição.",
+                    "half_degrees": "Define a temperatura alvo em incrementos de 0,5 °C. Ative apenas se o comando ou a app Gree conseguirem definir meios graus. Alguns dispositivos respondem a TemRec, StFahFlg, Add0.5 ou Add0.1 e guardam o meio grau, mas funcionam no grau inteiro: o Home Assistant mostra então 22,5 enquanto o dispositivo funciona a 22. Fahrenheit é sempre em graus inteiros."
+                }
+            },
+            "reconfigure": {
+                "title": "Reconfigurar Dispositivos",
+                "description": "Esta entrada tem {device_cnt} dispositivo(s). Escolha o que pretende fazer. As alterações são guardadas quando escolher Guardar e recarregar.",
+                "menu_options": {
+                    "edit_device": "Editar um dispositivo",
+                    "rediscover": "Procurar dispositivos novamente",
+                    "remove_devices": "Remover dispositivos",
+                    "finish": "Guardar e recarregar"
+                }
+            },
+            "rediscover": {
+                "title": "Procurar Dispositivos Novamente",
+                "description": "Isto inicia sessão na sua conta Gree para encontrar os dispositivos. Esse início de sessão termina a sessão da aplicação Gree.\n\nEstá a reconfigurar uma entrada com uma conta Gree. \nDeseja procurar dispositivos locais que correspondam aos seus dispositivos na conta?",
+                "data": {
+                    "include_local": "Incluir dispositivos locais"
+                }
+            },
+            "edit_device": {
+                "title": "Editar um Dispositivo",
+                "description": "Escolha o dispositivo a editar. Se não alterar a forma de ligação, a integração usa a ligação atual e não inicia sessão na conta Gree.",
+                "data": {
+                    "devices": "Dispositivo"
+                }
+            },
+            "no_new_devices": {
+                "title": "Sem Dispositivos Novos",
+                "description": "Não foram encontrados dispositivos novos nem ligações novas. Os endereços IP dos dispositivos encontrados foram atualizados.\n\nSubmeta para voltar ao menu. As alterações são guardadas quando escolher Guardar e recarregar."
+            },
+            "remove_devices": {
+                "title": "Remover Dispositivos",
+                "description": "Escolha os dispositivos a remover desta entrada.",
+                "data": {
+                    "devices": "Dispositivos"
+                }
+            }
+        }
+    },
+    "device": {
+        "vrf_controller": {
+            "name": "Gateway VRF {mac}"
+        },
+        "zone_controller": {
+            "name": "Controlador de zonas {mac}"
+        }
+    },
+    "entity": {
+        "binary_sensor": {
+            "faults": {
+                "name": "Falha de Operação"
+            },
+            "compressor_running": {
+                "name": "Compressor em Funcionamento"
+            }
+        },
+        "climate": {
+            "hvac": {
+                "state_attributes": {
+                    "fan_mode": {
+                        "state": {
+                            "auto": "Automática",
+                            "low": "Baixa",
+                            "medium_low": "Média-Baixa",
+                            "medium": "Média",
+                            "medium_high": "Média-Alta",
+                            "high": "Alta",
+                            "turbo": "Turbo",
+                            "quiet": "Silenciosa"
+                        }
+                    },
+                    "swing_horizontal_mode": {
+                        "state": {
+                            "default": "Por defeito",
+                            "full_swing": "Oscilação completa",
+                            "left": "Fixo à esquerda",
+                            "left_center": "Fixo entre o meio e a esquerda",
+                            "center": "Fixo no meio",
+                            "right_center": "Fixo entre o meio e a direita",
+                            "right": "Fixo à direita"
+                        }
+                    },
+                    "swing_mode": {
+                        "state": {
+                            "default": "Por defeito",
+                            "full_swing": "Oscilação completa",
+                            "fixed_upper": "Fixo no topo",
+                            "fixed_upper_middle": "Fixo entre o meio e topo",
+                            "fixed_middle": "Fixo no meio",
+                            "fixed_lower_middle": "Fixo entre o meio e baixo",
+                            "fixed_lower": "Fixo em baixo",
+                            "swing_lower": "Oscilação na região inferior",
+                            "swing_lower_middle": "Oscilação na região média-inferior",
+                            "swing_middle": "Oscilação na região intermédia",
+                            "swing_upper_middle": "Oscilação na região média-superior",
+                            "swing_upper": "Oscilação na região superior"
+                        }
+                    }
+                }
+            }
+        },
+        "number": {
+            "humidity_control_target": {
+                "name": "Alvo do Controle de Humidade"
+            },
+            "target_temp_step": {
+                "name": "Incremento de Temperatura"
+            },
+            "zone_target_temperature": {
+                "name": "Temperatura Alvo"
+            }
+        },
+        "select": {
+            "auxiliary_heat": {
+                "name": "Aquecimento Auxiliar",
+                "state": {
+                    "off": "Desligado",
+                    "always_on": "Sempre Ligado",
+                    "auto": "Automático"
+                }
+            },
+            "humidity_control": {
+                "name": "Controle de Humidade",
+                "state": {
+                    "disabled": "Desativado",
+                    "target_dry": "Secar",
+                    "smart_dry": "Secagem Inteligente",
+                    "continuous_dry": "Secagem Contínua"
+                }
+            },
+            "temperature_units": {
+                "name": "Unidades de Temperatura"
+            }
+        },
+        "sensor": {
+            "indoor_temperature": {
+                "name": "Temperatura Interior"
+            },
+            "outdoor_temperature": {
+                "name": "Temperatura Exterior"
+            },
+            "room_humidity": {
+                "name": "Humidade Interior"
+            },
+            "compressor_frequency": {
+                "name": "Frequência do Compressor"
+            },
+            "compressor_temperature": {
+                "name": "Temperatura do Compressor"
+            },
+            "indoor_coil_temperature": {
+                "name": "Temperatura da Serpentina Interior"
+            },
+            "outdoor_coil_temperature": {
+                "name": "Temperatura da Serpentina Exterior"
+            }
+        },
+        "switch": {
+            "air": {
+                "name": "Ar Fresco"
+            },
+            "anti_direct_blow": {
+                "name": "Anti Sopro Direto"
+            },
+            "auto_light": {
+                "name": "Visor Automático"
+            },
+            "auto_xfan": {
+                "name": "X-Fan Automática"
+            },
+            "beeper": {
+                "name": "Aviso Sonoro"
+            },
+            "eightdegheat": {
+                "name": "Fora de Casa"
+            },
+            "health": {
+                "name": "Saúde"
+            },
+            "uv_lamp": {
+                "name": "Lâmpada UV"
+            },
+            "light_sensor": {
+                "name": "Brilho Automático do Visor"
+            },
+            "lights": {
+                "name": "Visor"
+            },
+            "powersave": {
+                "name": "Poupança de Energia"
+            },
+            "sleep": {
+                "name": "Dormir"
+            },
+            "xfan": {
+                "name": "X-Fan"
+            }
+        }
+    },
+    "exceptions": {
+        "config_entry_not_found": {
+            "message": "Ocorreu um erro a executar a ação. A configuração para o dispositivo não foi encontrada."
+        },
+        "continuous_dry_unavailable": {
+            "message": "A Secagem Contínua só está disponível no modo de Secar."
+        },
+        "entity_unavailable": {
+            "message": "A entidade não está disponível."
+        },
+        "entry_not_loaded": {
+            "message": "Ocorreu um erro a executar a ação. A configuração para o dispositivo não está ativa."
+        },
+        "generic": {
+            "message": "Ocorreu um erro a realizar a ação pretendida, consulto os registos da integração."
+        },
+        "humidity_mode_unavailable": {
+            "message": "O Controlo de Humidade só está disponível nos modos de Arrefecer e Secar."
+        },
+        "invalid_config_data": {
+            "message": "Ocorreu um erro a executar a ação. A configuração para o dispositivo contém dados inválidos."
+        },
+        "invalid_device_id": {
+            "message": "Ocorreu um erro a executar a ação. O dispositivo selecionado é inválido."
+        },
+        "smart_dry_unavailable": {
+            "message": "A Secagem Inteligente só está disponível no modo de Arrefecer."
+        },
+        "turbo_availability": {
+            "message": "A função Turbo só está disponível nos modos de Arrefecer ou Aquecer"
+        },
+        "remove_vrf_controller": {
+            "message": "Este é um controlador VRF. Elimine primeiro as respetivas subunidades e o controlador será eliminado automaticamente."
+        },
+        "bad_credentials": {
+            "message": "A cloud da Gree recusou o início de sessão guardado e um novo início de sessão com os dados da conta guardados falhou. Inicie sessão novamente."
+        },
+        "no_account_info": {
+            "message": "Faltam os dados da conta Gree desta entrada. Inicie sessão novamente."
+        },
+        "device_bind_failed": {
+            "message": "Não foi possível associar ao dispositivo Gree {mac}. Verifique a ligação e a chave de encriptação."
+        }
+    },
+    "selector": {
+        "discovery": {
+            "options": {
+                "cloud": "Conta Gree Cloud",
+                "local": "Rede local"
+            }
+        },
+        "encryption_version": {
+            "options": {
+                "0": "Detetar Automaticamente",
+                "1": "V1",
+                "2": "V2"
+            }
+        },
+        "fan_modes": {
+            "options": {
+                "auto": "Automática",
+                "low": "Baixa",
+                "medium_low": "Média-Baixa",
+                "medium": "Média",
+                "medium_high": "Média-Alta",
+                "high": "Alta",
+                "turbo": "Turbo",
+                "quiet": "Silenciosa"
+            }
+        },
+        "features": {
+            "options": {
+                "beeper": "Aviso Sonoro",
+                "air": "Ar Fresco",
+                "xfan": "X-Fan",
+                "sleep": "Dormir",
+                "eightdegheat": "Fora de Casa",
+                "lights": "Visor",
+                "health": "Saúde",
+                "uv_lamp": "Lâmpada UV",
+                "anti_direct_blow": "Anti Sopro Direto",
+                "powersave": "Poupança de Energia",
+                "light_sensor": "Brilho Automático do Visor",
+                "faults": "Falha de Operação",
+                "humidity_control": "Controlo de Humidade",
+                "auxiliary_heat": "Aquecimento Auxiliar",
+                "zone": "Interruptor de Zona"
+            }
+        },
+        "hvac_modes": {
+            "options": {
+                "auto": "Automático",
+                "cool": "Arrefecer",
+                "dry": "Secar",
+                "fan_only": "Ventilação",
+                "heat": "Aquecer",
+                "off": "Desligado"
+            }
+        },
+        "swing_horizontal_modes": {
+            "options": {
+                "default": "Por defeito",
+                "full_swing": "Oscilação completa",
+                "left": "Fixo à esquerda",
+                "left_center": "Fixo entre o meio e a esquerda",
+                "center": "Fixo no meio",
+                "right_center": "Fixo entre o meio e a direita",
+                "right": "Fixo à direita"
+            }
+        },
+        "swing_modes": {
+            "options": {
+                "default": "Por defeito",
+                "full_swing": "Oscilação completa",
+                "fixed_upper": "Fixo no topo",
+                "fixed_upper_middle": "Fixo entre o meio e topo",
+                "fixed_middle": "Fixo no meio",
+                "fixed_lower_middle": "Fixo entre o meio e baixo",
+                "fixed_lower": "Fixo em baixo",
+                "swing_lower": "Oscilação na região inferior",
+                "swing_lower_middle": "Oscilação na região média-inferior",
+                "swing_middle": "Oscilação na região intermédia",
+                "swing_upper_middle": "Oscilação na região média-superior",
+                "swing_upper": "Oscilação na região superior"
+            }
+        }
+    },
+    "issues": {
+        "device_connection_failed": {
+            "title": "Falha de comunicação",
+            "description": "Não foi possível comunicar com o dispositivo {device}."
+        },
+        "legacy_entries": {
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "description": "Os seus dispositivos funcionam agora com esta integração. As configurações anteriores da versão 4.x foram mantidas, desativadas, para que possa voltar à versão 4.x sem a configurar de novo.\n\nSelecione **Remover** para remover estas configurações anteriores. Depois disso, voltar à versão 4.x obriga a configurá-la de novo.",
+                        "submit": "Remover",
+                        "title": "Remover as configurações anteriores da versão 4.x"
+                    }
+                }
+            },
+            "title": "Remover as configurações anteriores da versão 4.x"
+        },
+        "legacy_folder": {
+            "description": "A pasta `custom_components/gree` relativa à versão 4.x da integração ainda está instalada. O HACS não a remove quando a versão é instalada. Os dispositivos da versão 4.x são migrados para esta nova versão, e as configurações anteriores desativadas.\n\nRemova a pasta `custom_components/gree` e reinicie o Home Assistant. As configurações anteriores ficam desativadas, para que possa voltar à versão 4.x. Uma reparação separada permite removê-las.",
+            "title": "Remover os ficheiros antigos da versão 4.x"
+        },
+        "legacy_yaml": {
+            "description": "Alguns dispositivos Gree ainda vêm da configuração do Gree 4.x: o bloco `gree:` em `configuration.yaml`, ou dispositivos que você configura pela UI 4.x enquanto um bloco YAML gerencia os dispositivos locais. Esta versão converte-os a cada inicialização, para que continuem a funcionar. Esta migração será removida numa versão posterior.\n\nComente o bloco `gree:` e guarde-o, caso queira voltar à versão 4.x. Depois cole o bloco abaixo. Se já possui um bloco `gree_custom:`, adicione os dispositivos em `devices:`. De seguida, reinicie o Home Assistant. Esta mensagem desaparece quando mais nenhum dispositivo dependa da configuração 4.x.\n\n```yaml\n{yaml}\n```",
+            "title": "Atualize a sua confiuração Gree 4.x"
+        },
+        "yaml_import_failed": {
+            "description": "Não foi possível importar a configuração YAML para {item}: {reason}",
+            "title": "Falha na importação de YAML"
+        }
+    },
+    "services": {
+        "get_prop_values": {
+            "name": "Consultar propriedades",
+            "description": "Consultar propriedades de um dispositivo Gree",
+            "fields": {
+                "device_id": {
+                    "name": "ID do dispositivo"
+                },
+                "prop_list": {
+                    "name": "Lista de propriedades a consultar"
+                }
+            }
+        },
+        "get_prop_values_all": {
+            "name": "Consultar todas as propriedades",
+            "description": "Consultar todas as propriedades de um dispositivo Gree",
+            "fields": {
+                "device_id": {
+                    "name": "ID do dispositivo"
+                }
+            }
+        }
+    }
+}

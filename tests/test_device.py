@@ -1,0 +1,1362 @@
+"""Tests for `GreeDevice`, the object Home Assistant talks to.
+
+Two kinds of test live here. The first drives the real bind and poll cycle
+against a fake device over UDP. The second checks the rules between features:
+sleep, turbo, energy saving, smart heat and humidity control all switch each
+other off, and several of them are only allowed in one operation mode. Those
+rules are what a user runs into, and they are pure state logic once a device
+is bound.
+"""
+
+# pylint: disable=redefined-outer-name
+# A test takes a fixture as an argument with the same name. That is the
+# pytest pattern, not shadowing.
+
+from collections.abc import AsyncIterator
+from typing import Any
+
+from aiogree import device_api_client, transport_mqtt
+from aiogree.api import (
+    AuxiliaryHeatMode,
+    FanSpeed,
+    GreeProp,
+    HorizontalSwingMode,
+    HumidityControlMode,
+    InfoProp,
+    OperationMode,
+    OtherProps,
+    SleepMode,
+    TemperatureUnits,
+    VerticalSwingMode,
+)
+from aiogree.cloud_api import CLOUD_SERVERS, GreeRegion
+from aiogree.device import GreeDevice
+from aiogree.errors import (
+    GreeBindingError,
+    GreeConnectionError,
+    GreeContinuousDryUnavailable,
+    GreeEnergySavingUnavailable,
+    GreeHumidityControlTargetUnavailable,
+    GreeHumidityControlUnavailable,
+    GreeProtocolError,
+    GreeSleepUnavailable,
+    GreeSmartDryUnavailable,
+    GreeSmartHeatUnavailable,
+    GreeTurboUnavailable,
+)
+from aiogree.transport_mqtt import GreeMqttTransport
+from aiogree.transport_udp import GreeUdpTransport
+import pytest
+
+from .conftest import RecordingHandler
+from .fakes.cloud import FakeGreeCloud
+from .fakes.device import DEFAULT_MAC, DEFAULT_SESSION_KEY, FakeGreeDevice
+from .fakes.mqtt import FakeMqttClient
+
+# A unit that reports something for every property, so nothing is pruned by
+# accident. The values are plausible ones from a real poll.
+LIVE_VALUES: dict[str, Any] = {
+    GreeProp.POWER.value: 1,
+    GreeProp.OP_MODE.value: OperationMode.cool.value,
+    GreeProp.FAN_SPEED.value: FanSpeed.auto.value,
+    GreeProp.TARGET_TEMPERATURE_1.value: 21,
+    GreeProp.TARGET_TEMPERATURE_BIT_1.value: 0,
+    GreeProp.TARGET_TEMPERATURE_UNIT_1.value: TemperatureUnits.C.value,
+    GreeProp.SENSOR_INDOOR_TEMPERATURE_2.value: 61,
+    GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value: 52,
+    GreeProp.SENSOR_HUMIDITY_1.value: 55,
+    GreeProp.FEATURE_HUMIDITY_CONTROL.value: HumidityControlMode.disabled.value,
+    GreeProp.FEATURE_HUMIDITY_TARGET.value: 6,
+    InfoProp.HID.value: "362001065279+U-CS532Z(LT)V3.75.bin",
+    InfoProp.PROTOCOL_VERSION.value: "V1.2.1",
+    InfoProp.DEVICE_NAME.value: "Zolderkamer",
+    InfoProp.MODEL_TYPE.value: 32768,
+    InfoProp.VENDER.value: 1,
+}
+
+
+@pytest.fixture
+async def unit() -> AsyncIterator[FakeGreeDevice]:
+    """Start a fake unit that reports a full state."""
+    fake = FakeGreeDevice()
+    fake.values.update(LIVE_VALUES)
+    await fake.start()
+    try:
+        yield fake
+    finally:
+        fake.close()
+
+
+async def bind(unit: FakeGreeDevice) -> tuple[GreeDevice, GreeUdpTransport]:
+    """Bind a device to a transport that points at the fake unit."""
+    transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
+    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+    await device.bind_with_transport(
+        local_controller_mac=unit.mac, local_transport=transport
+    )
+    return device, transport
+
+
+@pytest.fixture
+async def bound(unit: FakeGreeDevice) -> AsyncIterator[GreeDevice]:
+    """Bind a device and run its info fetch and first poll."""
+    device, transport = await bind(unit)
+    try:
+        yield device
+    finally:
+        await transport.disconnect()
+
+
+@pytest.fixture
+async def bound_sub_unit(unit: FakeGreeDevice) -> AsyncIterator[GreeDevice]:
+    """Bind an indoor unit that sits behind the fake unit as its VRF gateway."""
+    transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
+    device = GreeDevice(name="Zolderkamer VRF", mac_addr=f"{unit.mac}01")
+    await device.bind_with_transport(
+        local_controller_mac=unit.mac, local_transport=transport
+    )
+    try:
+        yield device
+    finally:
+        await transport.disconnect()
+
+
+#
+# Bind and poll
+#
+
+
+async def test_bind_fetches_info_and_status(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """A finished bind leaves the device available and knowing its firmware."""
+    assert bound.is_bound
+    assert bound.available
+    assert bound.encryption_key == DEFAULT_SESSION_KEY
+    assert bound.mac_address == unit.mac
+    assert bound.unique_id == unit.mac
+    assert bound.firmware_version == "3.75 (Protocol: 1.2.1)"
+    assert bound.firmware_code == "362001065279 (UDP)"
+    assert bound.power_mode is True
+
+
+async def test_bind_without_a_transport_is_refused() -> None:
+    """There is nothing to talk over."""
+    device = GreeDevice(name="Zolderkamer", mac_addr=DEFAULT_MAC)
+
+    with pytest.raises(GreeBindingError, match="No transport provided"):
+        await device.bind_with_transport()
+
+
+async def test_bind_without_a_controller_mac_is_refused(
+    unit: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """A transport with no controller MAC cannot be used, so no attempt is left."""
+    transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
+    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+
+    try:
+        with pytest.raises(GreeBindingError):
+            await device.bind_with_transport(local_transport=transport)
+    finally:
+        await transport.disconnect()
+
+    assert any(
+        "No controller MAC provided for local transport" in line
+        for line in gree_logs.messages()
+    )
+
+
+async def test_bind_fails_when_the_unit_never_answers(unit: FakeGreeDevice) -> None:
+    """The error from the last attempt is what the caller gets."""
+    unit.answer_bind = False
+    transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
+    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+
+    try:
+        with pytest.raises(GreeBindingError):
+            await device.bind_with_transport(
+                local_controller_mac=unit.mac, local_transport=transport
+            )
+    finally:
+        await transport.disconnect()
+
+    assert not device.is_bound
+
+
+async def test_a_unit_that_answers_an_empty_status_is_not_pruned(
+    unit: FakeGreeDevice,
+) -> None:
+    """An empty status is a failed request, not proof that nothing is supported.
+
+    Pruning on it would leave the device with nothing to poll for good, so the
+    bind fails instead and Home Assistant retries later.
+    """
+    unit.max_columns = 0
+    transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
+    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+
+    try:
+        with pytest.raises(GreeProtocolError, match="returned no status values"):
+            await device.bind_with_transport(
+                local_controller_mac=unit.mac, local_transport=transport
+            )
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_property_the_unit_does_not_answer_is_dropped(
+    unit: FakeGreeDevice,
+) -> None:
+    """What the unit leaves out of its first status is never asked for again."""
+    unit.unsupported_props = {GreeProp.FEAT_TURBO_MODE.value}
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.supports_property(GreeProp.FEAT_TURBO_MODE)
+        assert device.supports_property(GreeProp.POWER)
+    finally:
+        await transport.disconnect()
+
+
+async def test_an_info_reply_with_a_value_missing_still_binds(
+    unit: FakeGreeDevice,
+) -> None:
+    """Some GCM units name more info columns than they send values for.
+
+    The values cannot be matched to the names, so the device asks for the info
+    again, one column at a time. The column without a value is left out, and
+    the other columns keep their own values.
+    """
+    unit.unsupported_props = {
+        InfoProp.BC.value,
+        InfoProp.MODEL_NEW.value,
+        InfoProp.MID_TYPE.value,
+        InfoProp.BUS.value,
+    }
+    unit.valueless_props = {InfoProp.SERVER.value}
+    device, transport = await bind(unit)
+
+    try:
+        assert device.is_bound
+        assert device.firmware_version == "3.75 (Protocol: 1.2.1)"
+        assert device.firmware_code == "362001065279 (UDP)"
+        assert InfoProp.SERVER not in device._state.info  # noqa: SLF001
+
+        info_requests = [
+            pack["cols"]
+            for pack in unit.packs
+            if pack.get("t") == "status" and InfoProp.HID.value in pack["cols"]
+        ]
+        assert len(info_requests[0]) == len(InfoProp)
+        assert info_requests[1:] == [[InfoProp.HID.value]]
+    finally:
+        await transport.disconnect()
+
+
+async def test_only_the_sensor_that_reports_is_kept(unit: FakeGreeDevice) -> None:
+    """A unit exposes the same sensor under several names, most of them zero."""
+    device, transport = await bind(unit)
+
+    try:
+        assert device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_2)
+        assert not device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_1)
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_sensor_that_reports_celsius_plus_forty_is_corrected(
+    bound: GreeDevice,
+) -> None:
+    """61 indoors is not real. The resolver takes the offset off."""
+    assert bound.indoors_temperature_c == 21
+    assert bound.outdoors_temperature_c == 12
+    assert bound.humidity == 55
+
+
+#
+# Outdoor temperature offset
+#
+# The outdoor sensor has a wide window (-40 to 60 degrees), so most values fit
+# both readings. While undecided, it follows the room sensor, and assumes the
+# offset when the room sensor is undecided too. Each test reads the outdoor
+# value first, because each sensor entity reads its own property and the order
+# in a poll is not fixed.
+
+
+async def outdoor_unit(
+    unit: FakeGreeDevice, room_raw: int, outdoor_raw: int
+) -> tuple[GreeDevice, GreeUdpTransport]:
+    """Bind a unit with the given raw room and outdoor values."""
+    unit.values.update(
+        {
+            GreeProp.SENSOR_INDOOR_TEMPERATURE_2.value: room_raw,
+            GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value: outdoor_raw,
+        }
+    )
+    return await bind(unit)
+
+
+async def test_outdoor_follows_a_room_sensor_with_the_offset(
+    unit: FakeGreeDevice,
+) -> None:
+    """The report on PR 587: raw 39 outdoors is -1 degrees, not 39.
+
+    39 fits the outdoor window with and without the offset. The room sensor at
+    62 can only have the offset (62 degrees indoors is not real).
+    """
+    device, transport = await outdoor_unit(unit, room_raw=62, outdoor_raw=39)
+
+    try:
+        assert device.outdoors_temperature_c == -1
+        assert device.indoors_temperature_c == 22
+    finally:
+        await transport.disconnect()
+
+
+async def test_outdoor_follows_a_room_sensor_without_the_offset(
+    unit: FakeGreeDevice,
+) -> None:
+    """A unit like the one in issue 246 sends plain Celsius.
+
+    A room sensor at 22 cannot have the offset (that would be -18 degrees
+    indoors), so outdoor 30 is 30, also on a hot day with 55.
+    """
+    device, transport = await outdoor_unit(unit, room_raw=22, outdoor_raw=30)
+
+    try:
+        assert device.outdoors_temperature_c == 30
+        assert device.indoors_temperature_c == 22
+
+        unit.values[GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value] = 55
+        await device.fetch_device_status()
+        assert device.outdoors_temperature_c == 55
+    finally:
+        await transport.disconnect()
+
+
+async def test_outdoor_assumes_the_offset_while_the_room_is_undecided(
+    unit: FakeGreeDevice,
+) -> None:
+    """Room 30 fits both readings, so the room keeps "no offset".
+
+    The outdoor sensor assumes the offset instead, so outdoor 30 is -10.
+    """
+    device, transport = await outdoor_unit(unit, room_raw=30, outdoor_raw=30)
+
+    try:
+        assert device.outdoors_temperature_c == -10
+        assert device.indoors_temperature_c == 30
+    finally:
+        await transport.disconnect()
+
+
+async def test_an_outdoor_zero_does_not_decide(unit: FakeGreeDevice) -> None:
+    """Raw 0 is -40 degrees with the offset, so it fits the window both ways.
+
+    The resolver keeps its lowest value until the next start. If raw 0 decided
+    "no offset", raw 39 would show 39 again.
+    """
+    device, transport = await outdoor_unit(unit, room_raw=62, outdoor_raw=39)
+
+    try:
+        unit.values[GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value] = 0
+        await device.fetch_device_status()
+        assert device.outdoors_temperature_c == -40
+
+        unit.values[GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value] = 39
+        await device.fetch_device_status()
+        assert device.outdoors_temperature_c == -1
+    finally:
+        await transport.disconnect()
+
+
+#
+# Compressor telemetry
+#
+
+# A unit that reports compressor telemetry while its compressor runs. The
+# temperatures carry the offset of 40, as the room sensor of this unit does.
+COMPRESSOR_VALUES: dict[str, Any] = {
+    GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value: 58,
+    GreeProp.SENSOR_COMPRESSOR_TEMPERATURE.value: 115,
+    GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE.value: 48,
+    GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE.value: 85,
+}
+COMPRESSOR_PROPS = [
+    GreeProp.SENSOR_COMPRESSOR_FREQUENCY,
+    GreeProp.SENSOR_COMPRESSOR_TEMPERATURE,
+    GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE,
+    GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE,
+]
+
+
+async def test_a_unit_without_compressor_columns_has_no_compressor_data(
+    unit: FakeGreeDevice,
+) -> None:
+    """The dev unit leaves the columns out. Nothing is kept or shown."""
+    unit.unsupported_props = {prop.value for prop in COMPRESSOR_PROPS}
+    device, transport = await bind(unit)
+
+    try:
+        for prop in COMPRESSOR_PROPS:
+            assert not device.supports_property(prop)
+            assert prop not in device._state.polled_properties  # noqa: SLF001
+        assert not device.has_compressor_data
+        assert device.compressor_frequency is None
+        assert device.compressor_running is None
+        assert device.compressor_temperature_c is None
+        assert device.indoor_coil_temperature_c is None
+        assert device.outdoor_coil_temperature_c is None
+    finally:
+        await transport.disconnect()
+
+
+async def test_compressor_columns_that_answer_zero_are_dropped(
+    bound: GreeDevice,
+) -> None:
+    """A unit that answers 0 for every compressor column does not have them."""
+    for prop in COMPRESSOR_PROPS:
+        assert not bound.supports_property(prop)
+    assert bound.compressor_running is None
+
+
+async def test_a_running_compressor_is_reported(unit: FakeGreeDevice) -> None:
+    """Every column with a value is kept, and the offset of 40 comes off."""
+    unit.values.update(COMPRESSOR_VALUES)
+    device, transport = await bind(unit)
+
+    try:
+        for prop in COMPRESSOR_PROPS:
+            assert device.supports_property(prop)
+        assert device.has_compressor_data
+        assert device.compressor_frequency == 58
+        assert device.compressor_running is True
+        assert device.compressor_temperature_c == 75
+        assert device.indoor_coil_temperature_c == 8
+        assert device.outdoor_coil_temperature_c == 45
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_stopped_compressor_at_bind_keeps_its_frequency(
+    unit: FakeGreeDevice,
+) -> None:
+    """The frequency is 0 while the compressor rests, which is not "missing".
+
+    The unit reports a compressor temperature, so it has telemetry. Its
+    frequency is kept, reads idle now, and running once the compressor starts.
+    """
+    unit.values.update(
+        {
+            GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value: 0,
+            GreeProp.SENSOR_COMPRESSOR_TEMPERATURE.value: 62,
+        }
+    )
+    device, transport = await bind(unit)
+
+    try:
+        assert device.has_compressor_data
+        assert device.compressor_frequency == 0
+        assert device.compressor_running is False
+        assert device.supports_property(GreeProp.SENSOR_COMPRESSOR_TEMPERATURE)
+        assert not device.supports_property(GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE)
+
+        unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 40
+        await device.fetch_device_status()
+        assert device.compressor_running is True
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_lone_zero_frequency_is_dropped(unit: FakeGreeDevice) -> None:
+    """Without any telemetry temperature, a 0 frequency is not trusted."""
+    unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 0
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.has_compressor_data
+        assert device.compressor_running is None
+    finally:
+        await transport.disconnect()
+
+
+async def test_an_outdoor_coil_alone_does_not_keep_a_zero_frequency(
+    unit: FakeGreeDevice,
+) -> None:
+    """Only the compressor temperature proves that the unit has the frequency."""
+    unit.values.update(
+        {
+            GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value: 0,
+            GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE.value: 85,
+        }
+    )
+    device, transport = await bind(unit)
+
+    try:
+        assert device.supports_property(GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE)
+        assert not device.has_compressor_data
+        assert device.compressor_running is None
+    finally:
+        await transport.disconnect()
+
+
+async def test_telemetry_temperatures_follow_the_room_sensor_offset(
+    unit: FakeGreeDevice,
+) -> None:
+    """An undecided coil value takes the offset decision of the room sensor.
+
+    48 fits the coil window with and without the offset. A room sensor at 20
+    cannot have the offset (that would be -20 degrees), so 48 is 48.
+    """
+    unit.values.update(
+        {
+            GreeProp.SENSOR_INDOOR_TEMPERATURE_2.value: 20,
+            GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE.value: 48,
+        }
+    )
+    device, transport = await bind(unit)
+
+    try:
+        assert device.indoors_temperature_c == 20
+        assert device.indoor_coil_temperature_c == 48
+    finally:
+        await transport.disconnect()
+
+
+async def test_the_indoor_coil_is_not_the_room_temperature(
+    unit: FakeGreeDevice,
+) -> None:
+    """InEvaTem is the coil. The room temperature still comes from TemSen.
+
+    The fake answers the frequency with 0. An indoor coil alone does not prove
+    compressor data, so that 0 is dropped and the action follows the mode.
+    """
+    unit.values[GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE.value] = 48
+    device, transport = await bind(unit)
+
+    try:
+        assert device.indoors_temperature_c == 21
+        assert device.indoor_coil_temperature_c == 8
+        assert not device.has_compressor_data
+        assert device.compressor_running is None
+    finally:
+        await transport.disconnect()
+
+
+async def test_push_sends_only_what_changed(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """A push carries the pending values plus the forced beeper columns."""
+    bound.set_power_mode(False)
+    unit.reset_record()
+
+    await bound.push_device_status()
+
+    commands = [pack for pack in unit.packs if pack.get("t") == "cmd"]
+    assert len(commands) == 1
+    assert set(commands[0]["opt"]) == {
+        GreeProp.POWER.value,
+        GreeProp.BEEPER.value,
+        GreeProp.BEEPER_NEW.value,
+    }
+    assert unit.values[GreeProp.POWER.value] == 0
+
+
+async def test_push_without_a_change_sends_nothing(
+    unit: FakeGreeDevice, bound: GreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Sending the value the unit already has is pointless."""
+    unit.reset_record()
+
+    await bound.push_device_status()
+
+    assert [pack for pack in unit.packs if pack.get("t") == "cmd"] == []
+    assert any("No changes in properties" in line for line in gree_logs.messages())
+
+
+async def test_the_beeper_setting_is_forced_on_every_push(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """A remote turns the beeper back on, so the component sends it every time."""
+    bound.set_beeper(True)
+    bound.set_power_mode(False)
+    unit.reset_record()
+
+    await bound.push_device_status()
+
+    command = next(pack for pack in unit.packs if pack.get("t") == "cmd")
+    values = dict(zip(command["opt"], command["p"], strict=True))
+    assert values[GreeProp.BEEPER.value] == 0
+    assert values[GreeProp.BEEPER_NEW.value] == 1
+    assert bound.beeper is True
+
+
+async def test_a_standalone_unit_confirms_a_command_on_the_first_read(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """The read right after the command already shows the new value."""
+    bound.set_power_mode(False)
+
+    await bound.push_device_status()
+
+    assert not bound.has_held_values
+    assert bound.power_mode is False
+    assert bound.gather_diagnostics()["state_held"] == {}
+
+
+async def test_a_stale_read_after_a_command_keeps_the_sent_value(
+    unit: FakeGreeDevice, bound_sub_unit: GreeDevice
+) -> None:
+    """A VRF gateway answers from its cache for a while. The UI must not flip back."""
+    bound = bound_sub_unit
+    unit.stale_reads_after_cmd = 100
+    bound.set_power_mode(False)
+
+    await bound.push_device_status()
+
+    assert unit.values[GreeProp.POWER.value] == 0
+    assert bound.has_held_values
+    assert bound.power_mode is False
+    assert bound.gather_diagnostics()["state_held"] == {GreeProp.POWER.value: 0}
+
+    await bound.fetch_device_status()
+
+    assert bound.power_mode is False
+
+    unit.catch_up()
+    await bound.fetch_device_status()
+
+    assert not bound.has_held_values
+    assert bound.power_mode is False
+
+
+async def test_a_command_the_unit_ignores_stays_held_until_the_ttl(
+    unit: FakeGreeDevice, bound_sub_unit: GreeDevice
+) -> None:
+    """The unit acknowledges but keeps its old value. That is never a confirmation.
+
+    What happens when the TTL runs out is tested in test_device_state.py with a
+    fake clock.
+    """
+    bound = bound_sub_unit
+    unit.apply_commands = False
+    bound.set_power_mode(False)
+
+    await bound.push_device_status()
+
+    assert unit.values[GreeProp.POWER.value] == 1
+    assert bound.has_held_values
+    assert bound.power_mode is False
+
+
+async def test_a_unit_that_is_not_behind_a_gateway_is_never_held(
+    unit: FakeGreeDevice, bound: GreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Only sub-units are held. Other units behave as before the hold existed."""
+    assert not bound.is_sub_unit
+    unit.stale_reads_after_cmd = 100
+    bound.set_power_mode(False)
+
+    await bound.push_device_status()
+
+    assert not bound.has_held_values
+    assert bound.power_mode is True
+    assert any(
+        "The read right after the command reports Pow=1, but 0 was sent" in line
+        and "sub-unit: False" in line
+        for line in gree_logs.messages()
+    )
+
+
+async def test_a_value_the_unit_corrects_shows_at_once(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """A unit that refuses a value reports its own one, and the UI follows it.
+
+    For example a swing mode the unit does not support: it answers with a valid
+    one, and there is no hold that keeps the refused value on screen.
+    """
+    unit.apply_commands = False
+    bound.set_power_mode(False)
+
+    await bound.push_device_status()
+
+    assert not bound.has_held_values
+    assert bound.power_mode is True
+
+
+async def test_a_poll_that_gets_no_answer_raises(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """The coordinator needs to hear about it, so the entity goes unavailable."""
+    unit.answer_status = False
+
+    with pytest.raises(GreeConnectionError):
+        await bound.fetch_device_status()
+
+
+async def test_unbind(unit: FakeGreeDevice, bound: GreeDevice) -> None:
+    """After an unbind the device is no longer available."""
+    await bound.unbind_device()
+
+    assert not bound.is_bound
+    assert not bound.available
+
+
+async def test_diagnostics_redact_the_key(bound: GreeDevice) -> None:
+    """Diagnostics are attached to issues, so no key may be in them."""
+    data = bound.gather_diagnostics()
+
+    assert data["info"]["key"] == "V1sT9[redacted]"
+    assert DEFAULT_SESSION_KEY not in str(data)
+    assert data["info"]["mac"] == DEFAULT_MAC
+    assert data["state"]
+
+
+#
+# Feature rules
+#
+
+
+async def test_reading_the_simple_properties(bound: GreeDevice) -> None:
+    """The plain values come straight from the state."""
+    assert bound.operation_mode is OperationMode.cool
+    assert bound.fan_speed is FanSpeed.auto
+    assert bound.target_temperature == 21.0
+    assert bound.target_temperature_unit is TemperatureUnits.C
+    assert bound.has_hvac_error is False
+
+
+async def test_setting_the_swing_modes(bound: GreeDevice) -> None:
+    """Swing has no rules attached to it."""
+    bound.set_vertical_swing_mode(VerticalSwingMode.full_swing)
+    bound.set_horizontal_swing_mode(HorizontalSwingMode.left_center)
+
+    assert bound.vertical_swing_mode is VerticalSwingMode.full_swing
+    assert bound.horizontal_swing_mode is HorizontalSwingMode.left_center
+
+
+async def test_the_target_temperature_in_celsius(bound: GreeDevice) -> None:
+    """Half degrees are kept in a separate column, when the option is on."""
+    bound.set_half_degrees(True)
+    bound.set_target_temperature(22.5)
+
+    assert bound.target_temperature == 22.5
+
+
+async def test_the_target_temperature_in_fahrenheit(
+    bound: GreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Fahrenheit is whole degrees only, so a half degree is rounded and logged."""
+    bound.set_target_temperature_unit(TemperatureUnits.F)
+    bound.set_target_temperature(70.7)
+
+    assert bound.target_temperature == 71
+    assert any(
+        "does not support floating Fahrenheit" in line for line in gree_logs.warnings()
+    )
+
+
+async def test_sleep_needs_cool_or_heat(bound: GreeDevice) -> None:
+    """The unit refuses sleep in any other mode, so the component does too."""
+    bound.set_operation_mode(OperationMode.fan)
+
+    with pytest.raises(GreeSleepUnavailable):
+        bound.set_feature_sleep(SleepMode.normal)
+
+
+async def test_sleep_is_allowed_in_cool(bound: GreeDevice) -> None:
+    """In Cool it works, and both sleep columns are set together."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_sleep(SleepMode.normal)
+
+    assert bound.feature_sleep is SleepMode.normal
+
+
+async def test_sleep_reports_disabled_when_the_two_columns_disagree(
+    bound: GreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Sleep lives in two columns. A unit can report them out of step."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_sleep(SleepMode.normal)
+    bound.set_feature_sleep(SleepMode.disabled)
+
+    assert bound.feature_sleep is SleepMode.disabled
+    assert gree_logs.warnings() == []
+
+
+async def test_turbo_needs_cool_or_heat(bound: GreeDevice) -> None:
+    """Turbo is refused outside Cool and Heat."""
+    bound.set_operation_mode(OperationMode.dry)
+
+    with pytest.raises(GreeTurboUnavailable):
+        bound.set_feature_turbo(True)
+
+
+async def test_turbo_can_always_be_switched_off(bound: GreeDevice) -> None:
+    """Switching a feature off is never refused."""
+    bound.set_operation_mode(OperationMode.dry)
+    bound.set_feature_turbo(False)
+
+    assert bound.feature_turbo is False
+
+
+async def test_energy_saving_needs_cool(bound: GreeDevice) -> None:
+    """Energy saving only exists in Cool."""
+    bound.set_operation_mode(OperationMode.heat)
+
+    with pytest.raises(GreeEnergySavingUnavailable):
+        bound.set_feature_energy_saving(True)
+
+
+async def test_smart_heat_needs_heat(bound: GreeDevice) -> None:
+    """Smart heat only exists in Heat."""
+    bound.set_operation_mode(OperationMode.cool)
+
+    with pytest.raises(GreeSmartHeatUnavailable):
+        bound.set_feature_smart_heat(True)
+
+
+async def test_energy_saving_switches_sleep_and_smart_heat_off(
+    bound: GreeDevice,
+) -> None:
+    """The unit cannot run them together, so the component mirrors the remote."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_sleep(SleepMode.normal)
+
+    bound.set_feature_energy_saving(True)
+
+    assert bound.feature_energy_saving is True
+    assert bound.feature_sleep is SleepMode.disabled
+    assert bound.feature_smart_heat is False
+
+
+async def test_smart_heat_switches_sleep_and_energy_saving_off(
+    bound: GreeDevice,
+) -> None:
+    """The same rule from the other side."""
+    bound.set_operation_mode(OperationMode.heat)
+    bound.set_feature_sleep(SleepMode.normal)
+
+    bound.set_feature_smart_heat(True)
+
+    assert bound.feature_smart_heat is True
+    assert bound.feature_sleep is SleepMode.disabled
+    assert bound.feature_energy_saving is False
+
+
+async def test_leaving_cool_switches_energy_saving_off(bound: GreeDevice) -> None:
+    """A mode change cleans up the features that no longer apply."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_energy_saving(True)
+
+    bound.set_operation_mode(OperationMode.fan)
+
+    assert bound.feature_energy_saving is False
+
+
+async def test_a_fan_speed_other_than_auto_switches_energy_saving_off(
+    bound: GreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Energy saving picks the fan speed itself, so a manual speed ends it."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_energy_saving(True)
+
+    bound.set_fan_speed(FanSpeed.high)
+
+    assert bound.feature_energy_saving is False
+    assert any("Energy saving mode disabled" in line for line in gree_logs.messages())
+
+
+async def test_humidity_control_needs_cool_or_dry(bound: GreeDevice) -> None:
+    """Drying only makes sense in Cool and Dry."""
+    bound.set_operation_mode(OperationMode.heat)
+
+    with pytest.raises(GreeHumidityControlUnavailable):
+        bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+
+
+async def test_smart_dry_needs_cool(bound: GreeDevice) -> None:
+    """Smart dry is a Cool mode feature."""
+    bound.set_operation_mode(OperationMode.dry)
+
+    with pytest.raises(GreeSmartDryUnavailable):
+        bound.set_feature_humidity_control(HumidityControlMode.smart_dry)
+
+
+async def test_continuous_dry_needs_dry(bound: GreeDevice) -> None:
+    """Continuous dry is a Dry mode feature."""
+    bound.set_operation_mode(OperationMode.cool)
+
+    with pytest.raises(GreeContinuousDryUnavailable):
+        bound.set_feature_humidity_control(HumidityControlMode.continuous_dry)
+
+
+async def test_target_dry_starts_at_the_lowest_value_for_the_mode(
+    bound: GreeDevice,
+) -> None:
+    """In Cool the range starts at 40 percent, in Dry at 30."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+
+    assert bound.feature_humidity_control is HumidityControlMode.target_dry
+    assert bound.feature_humidity_control_target == 40
+
+
+async def test_a_humidity_target_needs_target_dry(bound: GreeDevice) -> None:
+    """The other dry modes pick their own target."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_humidity_control(HumidityControlMode.smart_dry)
+
+    with pytest.raises(GreeHumidityControlTargetUnavailable):
+        bound.set_feature_humidity_control_target(60)
+
+
+async def test_setting_a_humidity_target(bound: GreeDevice) -> None:
+    """In target dry the percentage can be picked."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+
+    bound.set_feature_humidity_control_target(60)
+
+    assert bound.feature_humidity_control_target == 60
+
+
+async def test_a_mode_change_switches_humidity_control_off(
+    bound: GreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Drying does not survive a move to a mode that cannot dry."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+
+    bound.set_operation_mode(OperationMode.heat)
+
+    assert bound.feature_humidity_control is HumidityControlMode.disabled
+    assert any("Humidity control disabled" in line for line in gree_logs.messages())
+
+
+async def test_the_plain_feature_switches(bound: GreeDevice) -> None:
+    """These have no rules, they just go through to the state."""
+    bound.set_feature_light(True)
+    bound.set_feature_light_sensor(True)
+    bound.set_feature_fresh_air(True)
+    bound.set_feature_xfan(True)
+    bound.set_feature_health(True)
+    bound.set_feature_quiet(True)
+    bound.set_feature_anti_direct_blow(True)
+
+    assert bound.feature_light is True
+    assert bound.feature_light_sensor is True
+    assert bound.feature_fresh_air is True
+    assert bound.feature_x_fan is True
+    assert bound.feature_health is True
+    assert bound.feature_quiet is True
+    assert bound.feature_anti_direct_blow is True
+
+
+@pytest.mark.parametrize(("on", "sent"), [(True, 2), (False, 0)])
+async def test_quiet_is_sent_as_the_app_sends_it(
+    unit: FakeGreeDevice, bound: GreeDevice, on: bool, sent: int
+) -> None:
+    """The Gree app sends Quiet 2. Many units ignore Quiet 1 (issue #491)."""
+    if not on:
+        # Start from Quiet on, so turning it off is a real change.
+        unit.values[GreeProp.FEAT_QUIET_MODE.value] = 2
+        await bound.fetch_device_status()
+    unit.reset_record()
+
+    bound.set_feature_quiet(on)
+    await bound.push_device_status()
+
+    command = next(pack for pack in unit.packs if pack.get("t") == "cmd")
+    values = dict(zip(command["opt"], command["p"], strict=True))
+    assert values[GreeProp.FEAT_QUIET_MODE.value] == sent
+    assert GreeProp.FAN_SPEED.value not in values
+
+
+@pytest.mark.parametrize(
+    ("turn_on", "sent"),
+    [("quiet", {"Quiet": 2, "Tur": 0}), ("turbo", {"Tur": 1, "Quiet": 0})],
+)
+async def test_quiet_and_turbo_exclude_each_other(
+    unit: FakeGreeDevice, bound: GreeDevice, turn_on: str, sent: dict[str, int]
+) -> None:
+    """As in the Gree app, Quiet on turns Turbo off, and Turbo on turns Quiet off."""
+    # Start with the other mode on.
+    unit.values[GreeProp.FEAT_QUIET_MODE.value] = 2 if turn_on == "turbo" else 0
+    unit.values[GreeProp.FEAT_TURBO_MODE.value] = 1 if turn_on == "quiet" else 0
+    await bound.fetch_device_status()
+    unit.reset_record()
+
+    if turn_on == "quiet":
+        bound.set_feature_quiet(True)
+    else:
+        bound.set_feature_turbo(True)
+    await bound.push_device_status()
+
+    command = next(pack for pack in unit.packs if pack.get("t") == "cmd")
+    values = dict(zip(command["opt"], command["p"], strict=True))
+    assert {key: values[key] for key in sent} == sent
+    assert bound.feature_quiet is (turn_on == "quiet")
+    assert bound.feature_turbo is (turn_on == "turbo")
+
+
+async def test_quiet_off_leaves_turbo_alone(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """Only switching a mode on clears the other one."""
+    unit.values[GreeProp.FEAT_QUIET_MODE.value] = 0
+    unit.values[GreeProp.FEAT_TURBO_MODE.value] = 1
+    await bound.fetch_device_status()
+
+    bound.set_feature_quiet(False)
+
+    assert bound.feature_turbo is True
+
+
+@pytest.mark.parametrize(("reported", "quiet"), [(0, False), (1, True), (2, True)])
+async def test_quiet_reads_as_on_for_any_value_but_0(
+    reported: int, quiet: bool
+) -> None:
+    """Units report Quiet as 1 or 2, and both mean on.
+
+    The value comes from a poll only. Right after a push the sent value is
+    held, so a read then would not test the reported value.
+    """
+    unit = FakeGreeDevice()
+    unit.values.update(LIVE_VALUES)
+    unit.values[GreeProp.FEAT_QUIET_MODE.value] = reported
+    await unit.start()
+    device, transport = await bind(unit)
+
+    try:
+        assert device.feature_quiet is quiet
+    finally:
+        await transport.disconnect()
+        unit.close()
+
+
+async def test_target_dry_reads_back_as_target_dry(bound: GreeDevice) -> None:
+    """Target dry is stored as 0 and disabled as 15, so a 0 must not read as off.
+
+    Falling back on a falsy value here would report every drying device as
+    disabled, and the humidity target could then never be set.
+    """
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+
+    assert bound.feature_humidity_control is HumidityControlMode.target_dry
+
+
+#
+# Firmware and the paths that need another transport
+#
+
+
+async def test_sleep_reports_normal_when_the_unit_says_on_without_a_type(
+    gree_logs: RecordingHandler,
+) -> None:
+    """Sleep lives in two columns and a unit can report them out of step."""
+    unit = FakeGreeDevice()
+    unit.values.update(LIVE_VALUES)
+    unit.values[GreeProp.FEAT_SLEEP_MODE.value] = 1
+    unit.values[GreeProp.FEAT_SLEEP_MODE_TYPE.value] = SleepMode.disabled.value
+    await unit.start()
+    device, transport = await bind(unit)
+
+    try:
+        assert device.feature_sleep is SleepMode.normal
+    finally:
+        await transport.disconnect()
+        unit.close()
+
+    assert any(
+        "Inconsistent Sleep mode properties" in line for line in gree_logs.warnings()
+    )
+
+
+async def test_sleep_reports_disabled_when_the_unit_says_off_with_a_type(
+    gree_logs: RecordingHandler,
+) -> None:
+    """The other way round, the switch wins over the type."""
+    unit = FakeGreeDevice()
+    unit.values.update(LIVE_VALUES)
+    unit.values[GreeProp.FEAT_SLEEP_MODE.value] = 0
+    unit.values[GreeProp.FEAT_SLEEP_MODE_TYPE.value] = SleepMode.normal.value
+    await unit.start()
+    device, transport = await bind(unit)
+
+    try:
+        assert device.feature_sleep is SleepMode.disabled
+    finally:
+        await transport.disconnect()
+        unit.close()
+
+    assert any(
+        "Inconsistent Sleep mode properties" in line for line in gree_logs.warnings()
+    )
+
+
+async def test_a_unit_that_binds_but_never_answers_a_status(
+    unit: FakeGreeDevice, gree_logs: RecordingHandler, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bind itself works, the first poll does not, so setup fails."""
+    # Every column probe waits the full PROBE_TIMEOUT on a silent unit, which
+    # is 5 seconds each in real life. The probe budget is not what this test is
+    # about, so shorten it.
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
+    unit.answer_status = False
+    transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.2)
+    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+
+    try:
+        with pytest.raises(GreeConnectionError):
+            await device.bind_with_transport(
+                local_controller_mac=unit.mac, local_transport=transport
+            )
+    finally:
+        await transport.disconnect()
+
+    assert any("Failed fetching device" in line for line in gree_logs.messages())
+
+
+async def test_an_mqtt_transport_without_a_controller_mac_is_skipped(
+    gree_logs: RecordingHandler, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without a MAC there is nothing to address, so the attempt is dropped."""
+    monkeypatch.setattr(transport_mqtt.aiomqtt, "Client", FakeMqttClient)
+    mqtt = GreeMqttTransport(user_id="1", token="t", region=GreeRegion.EU)
+    device = GreeDevice(name="Zolderkamer", mac_addr=DEFAULT_MAC)
+
+    with pytest.raises(GreeBindingError):
+        await device.bind_with_transport(mqtt_transport=mqtt)
+
+    assert any(
+        "No controller MAC provided for MQTT transport" in line
+        for line in gree_logs.messages()
+    )
+
+
+async def test_a_firmware_check_without_a_code_gives_nothing(
+    gree_logs: RecordingHandler,
+) -> None:
+    """A device that never reported its hid cannot be checked."""
+    device = GreeDevice(name="Zolderkamer", mac_addr=DEFAULT_MAC)
+
+    assert await device.check_fw_updates() == (False, None)
+    assert any("firmware code is unknown" in line for line in gree_logs.messages())
+
+
+async def test_a_firmware_check_finds_a_newer_version(
+    bound: GreeDevice, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """3.80 is newer than the 3.75 this unit runs."""
+    server = FakeGreeCloud(firmware_response={"r": 200, "ver": "3.80"})
+    await server.start()
+    monkeypatch.setitem(CLOUD_SERVERS, GreeRegion.EU, server.url)
+
+    try:
+        has_update, info = await bound.check_fw_updates()
+    finally:
+        await server.close()
+
+    assert has_update is True
+    assert info is not None
+    assert info.version == "3.80"
+
+
+async def test_a_firmware_check_on_the_latest_version(
+    bound: GreeDevice, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same version is not an update."""
+    server = FakeGreeCloud(firmware_response={"r": 200, "ver": "3.75"})
+    await server.start()
+    monkeypatch.setitem(CLOUD_SERVERS, GreeRegion.EU, server.url)
+
+    try:
+        has_update, info = await bound.check_fw_updates()
+    finally:
+        await server.close()
+
+    assert has_update is False
+    assert info is not None
+
+
+async def test_a_firmware_check_that_the_server_cannot_answer(
+    bound: GreeDevice, monkeypatch: pytest.MonkeyPatch, gree_logs: RecordingHandler
+) -> None:
+    """An unknown firmware code is not an update either."""
+    server = FakeGreeCloud(firmware_response={"r": 404})
+    await server.start()
+    monkeypatch.setitem(CLOUD_SERVERS, GreeRegion.EU, server.url)
+
+    try:
+        assert await bound.check_fw_updates() == (False, None)
+    finally:
+        await server.close()
+
+    assert any("bad server request" in line for line in gree_logs.messages())
+
+
+async def test_the_device_model_comes_from_the_info_columns(bound: GreeDevice) -> None:
+    """The model is what the entity shows in the device registry."""
+    assert bound.device_model_id == "32768 (1)"
+
+
+#
+# Auxiliary heat
+#
+
+
+async def test_auxiliary_heat_reads_the_reported_mode(
+    unit: FakeGreeDevice,
+) -> None:
+    """A unit that answers AssHt keeps it, and 0 reads as off, not as missing."""
+    unit.values[GreeProp.FEAT_AUXILIARY_HEAT.value] = 0
+    device, transport = await bind(unit)
+
+    try:
+        assert device.supports_property(GreeProp.FEAT_AUXILIARY_HEAT)
+        assert device.feature_auxiliary_heat is AuxiliaryHeatMode.off
+    finally:
+        await transport.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("mode", "wire_value"),
+    [
+        (AuxiliaryHeatMode.off, 0),
+        (AuxiliaryHeatMode.always_on, 1),
+        (AuxiliaryHeatMode.auto, 2),
+    ],
+)
+async def test_each_auxiliary_heat_mode_sends_its_value(
+    unit: FakeGreeDevice,
+    mode: AuxiliaryHeatMode,
+    wire_value: int,
+) -> None:
+    """The values are the ones 4.x sends, so a migrated unit acts the same."""
+    # Start from another mode, so every mode is a change that gets sent.
+    unit.values[GreeProp.FEAT_AUXILIARY_HEAT.value] = (wire_value + 1) % 3
+    device, transport = await bind(unit)
+
+    try:
+        unit.reset_record()
+        device.set_feature_auxiliary_heat(mode)
+        await device.push_device_status()
+
+        commands = [pack for pack in unit.packs if pack.get("t") == "cmd"]
+        assert len(commands) == 1
+        sent = dict(zip(commands[0]["opt"], commands[0]["p"], strict=True))
+        assert sent[GreeProp.FEAT_AUXILIARY_HEAT.value] == wire_value
+        assert unit.values[GreeProp.FEAT_AUXILIARY_HEAT.value] == wire_value
+        assert device.feature_auxiliary_heat is mode
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_unit_without_auxiliary_heat_drops_it(unit: FakeGreeDevice) -> None:
+    """The first poll drops AssHt, so it is never polled or sent again."""
+    unit.unsupported_props = {GreeProp.FEAT_AUXILIARY_HEAT.value}
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.supports_property(GreeProp.FEAT_AUXILIARY_HEAT)
+        assert device.feature_auxiliary_heat is None
+
+        unit.reset_record()
+        await device.fetch_device_status()
+
+        polled = [
+            col
+            for pack in unit.packs
+            if pack.get("t") == "status"
+            for col in pack["cols"]
+        ]
+        assert GreeProp.POWER.value in polled
+        assert GreeProp.FEAT_AUXILIARY_HEAT.value not in polled
+    finally:
+        await transport.disconnect()
+
+
+async def test_an_empty_auxiliary_heat_answer_drops_it(unit: FakeGreeDevice) -> None:
+    """Some VRF gateways answer an empty string for a column they lack."""
+    unit.values[GreeProp.FEAT_AUXILIARY_HEAT.value] = ""
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.supports_property(GreeProp.FEAT_AUXILIARY_HEAT)
+        assert device.feature_auxiliary_heat is None
+    finally:
+        await transport.disconnect()
+
+
+@pytest.mark.parametrize(("on", "wire_value"), [(True, 1), (False, 0)])
+async def test_the_uv_lamp_sends_uvccontrol(
+    unit: FakeGreeDevice, on: bool, wire_value: int
+) -> None:
+    """A unit that answers UvcControl keeps it, and the switch writes 0 or 1."""
+    # Start from the other state, so the write is a change that gets sent.
+    unit.values[GreeProp.FEAT_UV_LAMP.value] = 1 - wire_value
+    device, transport = await bind(unit)
+
+    try:
+        assert device.supports_property(GreeProp.FEAT_UV_LAMP)
+        assert device.feature_uv_lamp is (not on)
+
+        unit.reset_record()
+        device.set_feature_uv_lamp(on)
+        await device.push_device_status()
+
+        commands = [pack for pack in unit.packs if pack.get("t") == "cmd"]
+        assert len(commands) == 1
+        sent = dict(zip(commands[0]["opt"], commands[0]["p"], strict=True))
+        assert sent[GreeProp.FEAT_UV_LAMP.value] == wire_value
+        assert unit.values[GreeProp.FEAT_UV_LAMP.value] == wire_value
+        assert device.feature_uv_lamp is on
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_unit_without_a_uv_lamp_drops_it(unit: FakeGreeDevice) -> None:
+    """The first poll drops UvcControl, so it is never polled again (issue 585)."""
+    unit.unsupported_props = {GreeProp.FEAT_UV_LAMP.value}
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.supports_property(GreeProp.FEAT_UV_LAMP)
+
+        unit.reset_record()
+        await device.fetch_device_status()
+
+        polled = [
+            col
+            for pack in unit.packs
+            if pack.get("t") == "status"
+            for col in pack["cols"]
+        ]
+        assert GreeProp.POWER.value in polled
+        assert GreeProp.FEAT_UV_LAMP.value not in polled
+    finally:
+        await transport.disconnect()
+
+
+async def test_an_unknown_auxiliary_heat_value_reads_as_no_mode(
+    unit: FakeGreeDevice,
+) -> None:
+    """A model with other values shows no mode instead of failing the poll."""
+    unit.values[GreeProp.FEAT_AUXILIARY_HEAT.value] = 7
+    device, transport = await bind(unit)
+
+    try:
+        assert device.supports_property(GreeProp.FEAT_AUXILIARY_HEAT)
+        assert device.feature_auxiliary_heat is None
+    finally:
+        await transport.disconnect()
+
+
+def test_auxiliary_heat_is_asked_only_once_in_a_full_sweep() -> None:
+    """AssHt moved from the unknown props to the polled props, not into both."""
+    assert GreeProp.FEAT_AUXILIARY_HEAT.value == "AssHt"
+    assert "AssHt" not in {prop.value for prop in OtherProps}
