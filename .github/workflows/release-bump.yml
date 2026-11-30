@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x .github/scripts/next_version.sh
-          CUR=$(jq -r '.version' custom_components/gree/manifest.json)
+          CUR=$(jq -r '.version' custom_components/gree_custom/manifest.json)
           NEW=$(.github/scripts/next_version.sh "$CUR" "${{ inputs.bump_type }}" "${{ inputs.prerelease_label }}")
           echo "Current: $CUR"
           echo "Next:    $NEW"
@@ -56,10 +56,10 @@ jobs:
         run: |
           set -euo pipefail
           tmp=$(mktemp)
-          jq --indent 2 --arg v "$NEW" '.version = $v' custom_components/gree/manifest.json > "$tmp"
-          mv "$tmp" custom_components/gree/manifest.json
+          jq --indent 2 --arg v "$NEW" '.version = $v' custom_components/gree_custom/manifest.json > "$tmp"
+          mv "$tmp" custom_components/gree_custom/manifest.json
           echo "manifest.json updated:"
-          cat custom_components/gree/manifest.json
+          cat custom_components/gree_custom/manifest.json
 
       - name: Create branch and commit
         env:
@@ -70,7 +70,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           BRANCH="release/${NEW}"
           git checkout -b "$BRANCH"
-          git add custom_components/gree/manifest.json
+          git add custom_components/gree_custom/manifest.json
           git commit -m "Release ${NEW}"
           git push origin "$BRANCH"
 

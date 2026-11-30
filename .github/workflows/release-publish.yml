@@ -4,7 +4,7 @@ on:
   push:
     branches: [master]
     paths:
-      - 'custom_components/gree/manifest.json'
+      - 'custom_components/gree_custom/manifest.json'
 
 permissions:
   contents: write
@@ -22,7 +22,7 @@ jobs:
         id: ver
         run: |
           set -euo pipefail
-          V=$(jq -r '.version' custom_components/gree/manifest.json)
+          V=$(jq -r '.version' custom_components/gree_custom/manifest.json)
           echo "Version: $V"
           echo "version=$V" >> "$GITHUB_OUTPUT"
 
