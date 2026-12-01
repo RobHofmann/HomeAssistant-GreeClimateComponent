@@ -463,11 +463,11 @@
         },
         "legacy_yaml": {
             "title": "Zaktualizuj konfigurację Gree z wersji 4.x",
-            "description": "Niektóre urządzenia Gree nadal pochodzą z konfiguracji Gree 4.x: z bloku `gree:` w `configuration.yaml` lub z urządzeń skonfigurowanych w interfejsie 4.x, gdy blok YAML zarządza urządzeniami lokalnymi. Ta wersja konwertuje je przy każdym uruchomieniu, więc nadal działają. Ten import starszej konfiguracji zostanie usunięty w przyszłej wersji.\n\nZakomentuj blok `gree:` i zachowaj go na wypadek powrotu do 4.x. Następnie wklej poniższy blok. Jeśli masz już blok `gree_custom:`, dodaj poniższe urządzenia w jego `devices:`. Następnie uruchom ponownie Home Assistant. Ten komunikat zniknie, gdy żadne urządzenie nie będzie już zależeć od konfiguracji 4.x.\n\n```yaml\n{yaml}\n```"
+            "description": "Niektóre urządzenia Gree nadal pochodzą z konfiguracji Gree 4.x: z bloku `gree:` w `configuration.yaml` lub z urządzeń skonfigurowanych w interfejsie 4.x, gdy blok YAML zarządza urządzeniami lokalnymi. Ta wersja konwertuje je przy każdym uruchomieniu, więc nadal działają. Ten import starszej konfiguracji zostanie usunięty w przyszłej wersji.\n\nZakomentuj blok `gree:`. Następnie wklej poniższy blok. Jeśli masz już blok `gree_custom:`, dodaj poniższe urządzenia w jego `devices:`. Następnie uruchom ponownie Home Assistant. Ten komunikat zniknie, gdy żadne urządzenie nie będzie już zależeć od konfiguracji 4.x.\n\n```yaml\n{yaml}\n```"
         },
         "legacy_folder": {
             "title": "Usuń stare pliki Gree 4.x",
-            "description": "Folder `custom_components/gree` z Gree 4.x jest nadal zainstalowany. HACS nie usuwa go podczas instalacji tej wersji. Urządzenia z Gree 4.x zostały przeniesione do tej integracji, a stare wpisy konfiguracji 4.x zostały wyłączone.\n\nUsuń folder `custom_components/gree` i uruchom ponownie Home Assistant. Stare wpisy konfiguracji pozostają wyłączone, więc możesz wrócić do 4.x. Osobna naprawa pozwala je usunąć."
+            "description": "Folder `custom_components/gree` z Gree 4.x jest nadal zainstalowany. HACS nie usuwa go podczas instalacji tej wersji. Urządzenia z Gree 4.x zostały przeniesione do tej integracji, a stare wpisy konfiguracji 4.x zostały wyłączone.\n\nUsuń folder `custom_components/gree` i uruchom ponownie Home Assistant. Stare wpisy konfiguracji pozostają wyłączone. Osobna naprawa pozwala je usunąć."
         },
         "legacy_entries": {
             "title": "Usuń stare wpisy konfiguracji Gree 4.x",
@@ -475,7 +475,7 @@
                 "step": {
                     "confirm": {
                         "title": "Usuń stare wpisy konfiguracji Gree 4.x",
-                        "description": "Twoje urządzenia działają teraz w tej integracji. Stare wpisy konfiguracji Gree 4.x są zachowane jako wyłączone, więc możesz wrócić do 4.x bez ponownej konfiguracji.\n\nWybierz **Usuń**, aby usunąć te stare wpisy. Potem powrót do 4.x będzie wymagał ponownej konfiguracji.",
+                        "description": "Twoje urządzenia działają teraz w tej integracji. Stare wpisy konfiguracji Gree 4.x są zachowane jako wyłączone.\n\nWybierz **Usuń**, aby usunąć te stare wpisy.",
                         "submit": "Usuń"
                     }
                 }

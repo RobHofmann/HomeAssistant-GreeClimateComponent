@@ -463,11 +463,11 @@
         },
         "legacy_yaml": {
             "title": "更新 Gree 4.x 的配置",
-            "description": "部分 Gree 设备仍来自 Gree 4.x 的配置：`configuration.yaml` 中的 `gree:` 块，或在 YAML 块管理本地设备时您在 4.x 界面中设置的设备。此版本会在每次启动时转换它们，因此它们可以继续工作。此旧版导入将在以后的版本中移除。\n\n请注释掉 `gree:` 块，并保留它，以便您想回到 4.x 时使用。然后粘贴下面的块。如果您已有 `gree_custom:` 块，请改为将下面的设备添加到其 `devices:` 下。然后重启 Home Assistant。当不再有设备依赖 4.x 配置时，此消息将消失。\n\n```yaml\n{yaml}\n```"
+            "description": "部分 Gree 设备仍来自 Gree 4.x 的配置：`configuration.yaml` 中的 `gree:` 块，或在 YAML 块管理本地设备时您在 4.x 界面中设置的设备。此版本会在每次启动时转换它们，因此它们可以继续工作。此旧版导入将在以后的版本中移除。\n\n请注释掉 `gree:` 块。然后粘贴下面的块。如果您已有 `gree_custom:` 块，请改为将下面的设备添加到其 `devices:` 下。然后重启 Home Assistant。当不再有设备依赖 4.x 配置时，此消息将消失。\n\n```yaml\n{yaml}\n```"
         },
         "legacy_folder": {
             "title": "移除旧的 Gree 4.x 文件",
-            "description": "Gree 4.x 的文件夹 `custom_components/gree` 仍已安装。HACS 安装此版本时不会将其移除。Gree 4.x 的设备已迁移到此集成，旧的 4.x 配置条目已禁用。\n\n请删除文件夹 `custom_components/gree` 并重启 Home Assistant。旧的配置条目保持禁用状态，因此您可以回到 4.x。另有一个单独的修复可让您移除它们。"
+            "description": "Gree 4.x 的文件夹 `custom_components/gree` 仍已安装。HACS 安装此版本时不会将其移除。Gree 4.x 的设备已迁移到此集成，旧的 4.x 配置条目已禁用。\n\n请删除文件夹 `custom_components/gree` 并重启 Home Assistant。旧的配置条目保持禁用状态。另有一个单独的修复可让您移除它们。"
         },
         "legacy_entries": {
             "title": "移除旧的 Gree 4.x 配置条目",
@@ -475,7 +475,7 @@
                 "step": {
                     "confirm": {
                         "title": "移除旧的 Gree 4.x 配置条目",
-                        "description": "您的设备现在运行在此集成上。Gree 4.x 的旧配置条目已保留并禁用，因此您无需重新设置即可回到 4.x。\n\n选择 **移除** 以移除这些旧条目。之后，回到 4.x 就需要重新设置。",
+                        "description": "您的设备现在运行在此集成上。Gree 4.x 的旧配置条目已保留并禁用。\n\n选择 **移除** 以移除这些旧条目。",
                         "submit": "移除"
                     }
                 }

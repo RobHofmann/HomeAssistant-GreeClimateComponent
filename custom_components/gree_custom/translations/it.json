@@ -463,11 +463,11 @@
         },
         "legacy_yaml": {
             "title": "Aggiorna la configurazione Gree dalla 4.x",
-            "description": "Alcuni dispositivi Gree provengono ancora dalla configurazione di Gree 4.x: il blocco `gree:` in `configuration.yaml`, oppure dispositivi configurati nell'interfaccia della 4.x mentre un blocco YAML gestisce i dispositivi locali. Questa versione li converte a ogni avvio, così continuano a funzionare. Questa importazione legacy verrà rimossa in una versione futura.\n\nCommenta il blocco `gree:` e conservalo nel caso tu voglia tornare alla 4.x. Poi incolla il blocco qui sotto. Se hai già un blocco `gree_custom:`, aggiungi invece i dispositivi qui sotto nel suo `devices:`. Poi riavvia Home Assistant. Questo messaggio scompare quando nessun dispositivo dipende più dalla configurazione 4.x.\n\n```yaml\n{yaml}\n```"
+            "description": "Alcuni dispositivi Gree provengono ancora dalla configurazione di Gree 4.x: il blocco `gree:` in `configuration.yaml`, oppure dispositivi configurati nell'interfaccia della 4.x mentre un blocco YAML gestisce i dispositivi locali. Questa versione li converte a ogni avvio, così continuano a funzionare. Questa importazione legacy verrà rimossa in una versione futura.\n\nCommenta il blocco `gree:`. Poi incolla il blocco qui sotto. Se hai già un blocco `gree_custom:`, aggiungi invece i dispositivi qui sotto nel suo `devices:`. Poi riavvia Home Assistant. Questo messaggio scompare quando nessun dispositivo dipende più dalla configurazione 4.x.\n\n```yaml\n{yaml}\n```"
         },
         "legacy_folder": {
             "title": "Rimuovi i vecchi file di Gree 4.x",
-            "description": "La cartella `custom_components/gree` di Gree 4.x è ancora installata. HACS non la rimuove quando installa questa versione. I dispositivi di Gree 4.x vengono spostati in questa integrazione e le vecchie voci di configurazione 4.x vengono disattivate.\n\nElimina la cartella `custom_components/gree` e riavvia Home Assistant. Le vecchie voci di configurazione restano disattivate, così puoi tornare alla 4.x. Una riparazione separata ti permette di rimuoverle."
+            "description": "La cartella `custom_components/gree` di Gree 4.x è ancora installata. HACS non la rimuove quando installa questa versione. I dispositivi di Gree 4.x vengono spostati in questa integrazione e le vecchie voci di configurazione 4.x vengono disattivate.\n\nElimina la cartella `custom_components/gree` e riavvia Home Assistant. Le vecchie voci di configurazione restano disattivate. Una riparazione separata ti permette di rimuoverle."
         },
         "legacy_entries": {
             "title": "Rimuovi le vecchie voci di configurazione di Gree 4.x",
@@ -475,7 +475,7 @@
                 "step": {
                     "confirm": {
                         "title": "Rimuovi le vecchie voci di configurazione di Gree 4.x",
-                        "description": "I tuoi dispositivi ora funzionano con questa integrazione. Le vecchie voci di configurazione di Gree 4.x vengono conservate, disattivate, così puoi tornare alla 4.x senza doverla configurare di nuovo.\n\nSeleziona **Rimuovi** per rimuovere queste vecchie voci. Dopo, tornare alla 4.x significa doverla configurare di nuovo.",
+                        "description": "I tuoi dispositivi ora funzionano con questa integrazione. Le vecchie voci di configurazione di Gree 4.x vengono conservate, disattivate.\n\nSeleziona **Rimuovi** per rimuovere queste vecchie voci.",
                         "submit": "Rimuovi"
                     }
                 }

@@ -463,11 +463,11 @@
         },
         "legacy_yaml": {
             "title": "Actualizează configurația Gree de la 4.x",
-            "description": "Unele dispozitive Gree provin încă din configurația Gree 4.x: blocul `gree:` din `configuration.yaml` sau dispozitive configurate în interfața 4.x în timp ce un bloc YAML gestionează dispozitivele locale. Această versiune le convertește la fiecare pornire, ca să funcționeze în continuare. Acest import vechi va fi eliminat într-o versiune ulterioară.\n\nComentează blocul `gree:` și păstrează-l în caz că vrei să revii la 4.x. Apoi lipește blocul de mai jos. Dacă ai deja un bloc `gree_custom:`, adaugă în schimb dispozitivele de mai jos sub `devices:` al acestuia. Apoi repornește Home Assistant. Acest mesaj dispare când niciun dispozitiv nu mai depinde de configurația 4.x.\n\n```yaml\n{yaml}\n```"
+            "description": "Unele dispozitive Gree provin încă din configurația Gree 4.x: blocul `gree:` din `configuration.yaml` sau dispozitive configurate în interfața 4.x în timp ce un bloc YAML gestionează dispozitivele locale. Această versiune le convertește la fiecare pornire, ca să funcționeze în continuare. Acest import vechi va fi eliminat într-o versiune ulterioară.\n\nComentează blocul `gree:`. Apoi lipește blocul de mai jos. Dacă ai deja un bloc `gree_custom:`, adaugă în schimb dispozitivele de mai jos sub `devices:` al acestuia. Apoi repornește Home Assistant. Acest mesaj dispare când niciun dispozitiv nu mai depinde de configurația 4.x.\n\n```yaml\n{yaml}\n```"
         },
         "legacy_folder": {
             "title": "Elimină fișierele vechi Gree 4.x",
-            "description": "Folderul `custom_components/gree` din Gree 4.x este încă instalat. HACS nu îl elimină când instalează această versiune. Dispozitivele din Gree 4.x sunt mutate în această integrare, iar vechile intrări de configurare 4.x sunt dezactivate.\n\nȘterge folderul `custom_components/gree` și repornește Home Assistant. Vechile intrări de configurare rămân dezactivate, astfel încât poți reveni la 4.x. O reparație separată îți permite să le elimini."
+            "description": "Folderul `custom_components/gree` din Gree 4.x este încă instalat. HACS nu îl elimină când instalează această versiune. Dispozitivele din Gree 4.x sunt mutate în această integrare, iar vechile intrări de configurare 4.x sunt dezactivate.\n\nȘterge folderul `custom_components/gree` și repornește Home Assistant. Vechile intrări de configurare rămân dezactivate. O reparație separată îți permite să le elimini."
         },
         "legacy_entries": {
             "title": "Elimină vechile intrări de configurare Gree 4.x",
@@ -475,7 +475,7 @@
                 "step": {
                     "confirm": {
                         "title": "Elimină vechile intrări de configurare Gree 4.x",
-                        "description": "Dispozitivele tale funcționează acum cu această integrare. Vechile intrări de configurare Gree 4.x sunt păstrate, dezactivate, astfel încât poți reveni la 4.x fără să o configurezi din nou.\n\nSelectează **Elimină** pentru a elimina aceste intrări vechi. După aceea, revenirea la 4.x înseamnă configurarea ei din nou.",
+                        "description": "Dispozitivele tale funcționează acum cu această integrare. Vechile intrări de configurare Gree 4.x sunt păstrate, dezactivate.\n\nSelectează **Elimină** pentru a elimina aceste intrări vechi.",
                         "submit": "Elimină"
                     }
                 }
