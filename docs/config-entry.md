@@ -191,7 +191,7 @@ The 4.x release from 4.0.12 reads the record when `gree_custom` is not installed
 2. Moves the device row back: its old identifiers and the 4.x entry. A device has one config entry, so the link to the `gree_custom` entry goes.
 3. Clears the record and enables the entry.
 
-Home Assistant only sets up `gree` when it has an enabled entry or a `gree:` YAML key. The 4.x entries are disabled, so the user starts it: enable one disabled 4.x entry, or un-comment the `gree:` block. The user steps are in [installation.md](installation.md#going-back-to-4x).
+Home Assistant only sets up `gree` when it has an enabled entry or a `gree:` YAML key. The 4.x entries are disabled, so the user starts it: enable one disabled 4.x entry, or un-comment the `gree:` block.
 
 What to expect:
 
