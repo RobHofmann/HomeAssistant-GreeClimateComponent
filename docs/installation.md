@@ -70,18 +70,6 @@ With a manual install, the Marketplace is not involved, and your devices can mov
 2. A repair issue asks you to delete the folder `custom_components/gree`. Delete it and restart. The old 4.x entries stay, disabled. A second repair issue, **Remove the old Gree 4.x config entries**, lets you remove them.
 3. If you used a `gree:` block in `configuration.yaml`, it keeps working for now. A repair issue shows the `gree_custom:` block that replaces it. See [Legacy gree: block](configuration.md#legacy-gree-block).
 
-## Going back to 4.x
-
-Going back to 4.x through the Marketplace means setting 4.x up again, for the same reason as above.
-
-1. Delete every **Gree A/C** entry under **Settings** > **Devices & Services**.
-2. If you have a `gree_custom:` block in `configuration.yaml`, comment it out.
-3. Remove the download in the Marketplace, and restart Home Assistant.
-4. Install the 4.x line. Its releases are 4.0.18 and later, from the `v4` branch.
-5. Restart Home Assistant and set 4.x up again.
-
-With a manual install, and the disabled 4.x entries still there, 4.x can move your devices back with their entity IDs. This needs 4.0.12 or later. Install it, delete the folder `custom_components/gree_custom`, and comment out a `gree_custom:` block. Then un-comment your `gree:` block, or enable one of the disabled Gree 4.x entries, and restart. The steps behind this are in [config-entry.md](config-entry.md#migration-from-4x).
-
 ## Next step
 
 Set the integration up: [configuration.md](configuration.md).
