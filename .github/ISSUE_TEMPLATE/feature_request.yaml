@@ -1,0 +1,48 @@
+name: Feature Request
+description: Suggest an idea for this project
+title: "[Feature Request]: "
+labels: ["enhancement"]
+type: feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Hi there** 👋
+        Thanks for helping us improve the integration by suggesting a feature!
+        Please fill in as much information as possible about your feature request to avoid unnecessary and time-consuming back-and-forth communication.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "Checklist"
+      options:
+        - label: "I made sure that there are [**no existing issues**](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues) to which I could contribute my information."
+          required: true
+        - label: "**I have taken the time to fill in all the required details. I understand that the feature request will be dismissed otherwise.**"
+          required: true
+        - label: "This issue contains only one feature request."
+          required: true
+
+  - type: textarea
+    id: feature-description
+    attributes:
+      label: Feature description
+      description: |
+        Explain how you want the integration to change to suit your needs.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why-is-the-feature-requested
+    attributes:
+      label: Why do you want this feature?
+      description: |
+        Describe any problem or limitation you come across while using the integration which would be solved by this feature.
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-information
+    attributes:
+      label: Additional information
+      description: Any other information you'd like to include, for instance screenshots, references, etc.
