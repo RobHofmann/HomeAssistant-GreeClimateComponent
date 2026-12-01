@@ -152,6 +152,10 @@ class GreeDevice:
         self._target_temp_bit_prop: GreeProp | None = None
         self._temp_unit_prop: GreeProp | None = None
 
+        # True once the compressor frequency was above 0, see
+        # compressor_running. Some units always answer 0 (issue 615).
+        self._compressor_frequency_seen: bool = False
+
         # The user option "Use half-degrees °C". None when the user made no
         # choice: see default_half_degrees.
         self._half_degrees: bool | None = None
@@ -244,7 +248,13 @@ class GreeDevice:
 
     def _device_pushed_status(self, status: dict[str, str]) -> None:
         _LOGGER.debug("[%s] Got data pushed from the device", self.unique_id)
+        self._process_new_state(status)
+
+    def _process_new_state(self, status: dict[str, str]) -> None:
+        """Take a polled or pushed status, and note a frequency above 0."""
         self._state.process_new_state(status)
+        if (self._state.get(GreeProp.SENSOR_COMPRESSOR_FREQUENCY) or 0) > 0:
+            self._compressor_frequency_seen = True
 
     def _detect_device_type(self) -> None:
         """Find out what kind of device this is.
@@ -375,7 +385,7 @@ class GreeDevice:
                 result.prop_values,
             )
 
-            self._state.process_new_state(result.prop_values)
+            self._process_new_state(result.prop_values)
 
         except GreeConnectionError, GreeProtocolError:
             _LOGGER.exception(
@@ -492,7 +502,9 @@ class GreeDevice:
         # Then the frequency, after the temperatures. It is 0 while the
         # compressor is stopped, so a 0 at bind does not prove that the unit
         # has no frequency. A 0 is kept when the compressor temperature is
-        # reported, because a unit with that column also has the frequency.
+        # reported, because a unit with that column usually has the frequency.
+        # Not always: some units answer 0 for ever (issue 615), so
+        # compressor_running only trusts a 0 after a value above 0.
         # Without it, a 0 frequency is dropped. A frequency above 0 is always
         # kept. The coil temperatures are not used here: a unit can have them
         # without any compressor data, and a kept 0 would show idle for ever.
@@ -853,11 +865,18 @@ class GreeDevice:
 
     @property
     def compressor_running(self) -> bool | None:
-        """Return True while the compressor runs, None without compressor data."""
+        """Return True while the compressor runs, None when that is not known.
+
+        It is not known without compressor data, and also while the frequency
+        was never above 0: some units answer 0 even while the compressor runs
+        (issue 615). A 0 is only trusted as "stopped" after a value above 0.
+        """
         frequency = self.compressor_frequency
         if frequency is None:
             return None
-        return frequency > 0
+        if frequency > 0:
+            return True
+        return False if self._compressor_frequency_seen else None
 
     def _telemetry_temperature_c(self, prop: GreeProp) -> int | None:
         """Return a compressor or coil temperature in Celsius if available."""

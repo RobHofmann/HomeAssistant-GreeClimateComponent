@@ -23,7 +23,7 @@ The main entity. Its name is the device name.
 | Fan mode | Auto, Low, Medium-Low, Medium, Medium-High, High, plus Turbo and Quiet when the unit has them. See below. |
 | Swing mode | Vertical positions and swing ranges, when the unit has vertical swing. |
 | Horizontal swing mode | Horizontal positions and swing ranges, when the unit has them. |
-| HVAC action | What the unit does now. Without compressor data it follows the HVAC mode: cooling, heating, drying, fan or off. When the unit reports its compressor, a stopped compressor shows idle. In Auto the unit does not tell whether it cools or heats, so the action is unknown while it runs. See the notes below the table. |
+| HVAC action | What the unit does now. Without compressor data it follows the HVAC mode: cooling, heating, drying, fan or off. When the unit reports its compressor, a stopped compressor shows idle, but only after the compressor was seen running once since the start. Some units always report 0, so before that the action follows the mode. In Auto the unit does not tell whether it cools or heats, so the action is unknown while it runs. See the notes below the table. |
 
 **Multi-split units:** when one outdoor unit serves several indoor units, the unit only reports that the compressor runs, not for which indoor unit. So all indoor units in Heat or Cool show heating or cooling while only one of them works.
 
@@ -90,7 +90,7 @@ Some units report temperatures with an offset of 40. The integration detects tha
 | Entity | Meaning |
 |---|---|
 | Fault Detection | On when the unit reports a fault. Diagnostic category. Created when the unit reports the fault property. |
-| Compressor Running | On while the compressor runs. Diagnostic category. Created when the unit reports its compressor frequency. Disabled by default. |
+| Compressor Running | On while the compressor runs. Unknown until the compressor was seen running once since the start, because some units always report a frequency of 0. Diagnostic category. Created when the unit reports its compressor frequency. Disabled by default. |
 
 ## Switches
 

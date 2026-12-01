@@ -88,10 +88,14 @@ async def test_a_unit_with_compressor_data_gets_disabled_sensors(
     assert_hvac_action(hass, HVACAction.COOLING)
 
 
-async def test_a_stopped_compressor_shows_idle(
+async def test_a_frequency_never_above_zero_does_not_show_idle(
     hass: HomeAssistant, gree: GreeEnv
 ) -> None:
-    """The unit is on in Cool, but its compressor rests."""
+    """The unit is on in Cool and its frequency is 0 since the bind.
+
+    Some units always answer 0 (issue 615), so a 0 that was never above 0 does
+    not prove that the compressor rests. The action follows the mode.
+    """
     unit = gree.devices[MAC_A]
     unit.values.update(COMPRESSOR_VALUES)
     unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 0
@@ -99,7 +103,7 @@ async def test_a_stopped_compressor_shows_idle(
     await add_entry(hass, ["local"], [MAC_A], [host])
 
     assert registry_row(hass, "binary_sensor", "compressor_running")
-    assert_hvac_action(hass, HVACAction.IDLE)
+    assert_hvac_action(hass, HVACAction.COOLING)
 
 
 async def test_a_unit_without_compressor_data_gets_no_compressor_entities(

@@ -445,7 +445,9 @@ async def test_a_stopped_compressor_at_bind_keeps_its_frequency(
     """The frequency is 0 while the compressor rests, which is not "missing".
 
     The unit reports a compressor temperature, so it has telemetry. Its
-    frequency is kept, reads idle now, and running once the compressor starts.
+    frequency is kept. A 0 is only trusted after the frequency was above 0
+    once (issue 615), so the compressor is unknown at bind, running once it
+    starts, and stopped when it rests again.
     """
     unit.values.update(
         {
@@ -458,13 +460,52 @@ async def test_a_stopped_compressor_at_bind_keeps_its_frequency(
     try:
         assert device.has_compressor_data
         assert device.compressor_frequency == 0
-        assert device.compressor_running is False
+        assert device.compressor_running is None
         assert device.supports_property(GreeProp.SENSOR_COMPRESSOR_TEMPERATURE)
         assert not device.supports_property(GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE)
 
         unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 40
         await device.fetch_device_status()
         assert device.compressor_running is True
+
+        unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 0
+        await device.fetch_device_status()
+        assert device.compressor_running is False
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_frequency_that_stays_zero_is_not_trusted(
+    unit: FakeGreeDevice,
+) -> None:
+    """Issue 615: some units answer CompressorFqy with 0, also while they heat.
+
+    The unit is on in Heat (Pow 1, Mod 4) and its compressor temperature rises,
+    but the frequency stays 0. A 0 that was never above 0 does not prove that
+    the compressor rests, so the compressor is unknown and the action follows
+    the mode. The frequency sensor still shows the 0 that the unit reports.
+    """
+    unit.values.update(
+        {
+            GreeProp.POWER.value: 1,
+            GreeProp.OP_MODE.value: 4,
+            GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value: 0,
+            GreeProp.SENSOR_COMPRESSOR_TEMPERATURE.value: 47,
+        }
+    )
+    device, transport = await bind(unit)
+
+    try:
+        assert device.has_compressor_data
+        assert device.compressor_frequency == 0
+        assert device.compressor_running is None
+
+        for raw_c in (60, 74):
+            unit.values[GreeProp.SENSOR_COMPRESSOR_TEMPERATURE.value] = raw_c
+            await device.fetch_device_status()
+            assert device.compressor_temperature_c == raw_c - 40
+            assert device.compressor_frequency == 0
+            assert device.compressor_running is None
     finally:
         await transport.disconnect()
 
