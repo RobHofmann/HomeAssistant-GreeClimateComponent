@@ -7,16 +7,16 @@
 - For local control: the device and Home Assistant on the same network, or a route between them that allows UDP port 7000.
 - For cloud control: a Gree account with the device bound to it.
 
-## HACS (recommended)
+## Marketplace (recommended)
 
-The integration is in the HACS default repository list.
+Since Home Assistant 2026.11, HACS is built into Home Assistant as the Marketplace. The integration is in its default list.
 
-1. Open HACS in Home Assistant.
+1. Open the Marketplace in Home Assistant.
 2. Search for **Gree** and open the **Gree A/C** integration.
-3. Click **Download**.
+3. Download it.
 4. Restart Home Assistant.
 
-HACS also offers updates when a new version is published.
+The Marketplace also offers updates when a new version is published.
 
 ## Manual
 
@@ -41,40 +41,46 @@ To set up the Wi-Fi without an app, see the guide in [gree-hvac-mqtt-bridge](htt
 
 Releases 4.x used the domain `gree`. This version uses the domain `gree_custom`, because Home Assistant ships its own `gree` integration and the two cannot share a name.
 
-Your devices move to this version by themselves. Their entity IDs, areas, names and history stay, so your automations, scripts and dashboards keep working.
+**An update in place is not possible.** The Marketplace does not update a download to a release with another domain. It also does not remove the 4.x download while Gree 4.x entries still exist. So you remove 4.x completely, and then set this version up as new.
 
-1. Update through HACS and restart Home Assistant.
-2. The devices move at that start. If you came from a 4.x release older than the last one, nothing happens yet. Then go to **Settings** > **Devices & Services** > **Add Integration**, pick **Gree A/C**, and the move starts. You do not have to fill in anything.
-3. HACS leaves the old `custom_components/gree` folder in place. A repair issue asks you to delete it. Delete the folder and restart. The old 4.x entries stay, disabled, so you can go back to 4.x. A second repair issue, **Remove the old Gree 4.x config entries**, lets you remove them when you are sure you will not go back.
-4. If you used a `gree:` block in `configuration.yaml`, it keeps working for now. A repair issue shows the `gree_custom:` block that replaces it. See [Legacy gree: block](configuration.md#legacy-gree-block).
+Before you start, write down what you need: the devices, their names and areas, and the automations, scripts and dashboards that use them.
+
+1. Go to **Settings** > **Devices & Services**, open **Gree A/C** (the 4.x integration has the same name), and delete every entry.
+2. If you have a `gree:` block in `configuration.yaml`, comment it out.
+3. Remove the 4.x download in the Marketplace.
+4. Restart Home Assistant.
+5. Download **Gree A/C** in the Marketplace, as in [Marketplace](#marketplace-recommended).
+6. Restart Home Assistant.
+7. Set the integration up: [configuration.md](configuration.md). If you used a `gree:` block, write a `gree_custom:` block instead. See [YAML configuration](configuration.md#yaml-configuration).
+8. Check your automations, scripts and dashboards. The entity IDs of this version can differ from the 4.x entity IDs. Areas and names must be set again.
 
 What changes:
 
-- The number entity for the temperature step and the selects for the external sensors are gone. Their values become the options **Use half-degrees °C**, **External Temperature Sensor** and **External Humidity Sensor**. A step of 0.5 turns **Use half-degrees °C** on, and so does the 4.x switch **Half-degree via Add0.5**. A whole step such as 2 has no match: the step now follows the unit.
-- Switches for features your unit does not have are removed. 4.x created them for every unit.
+- The number entity for the temperature step and the selects for the external sensors are gone. Their values become the options **Use half-degrees °C**, **External Temperature Sensor** and **External Humidity Sensor**. A whole step such as 2 has no match: the step now follows the unit.
+- Switches for features your unit does not have are not created. 4.x created them for every unit.
 - `temp_sensor_offset` is gone. This version detects the offset itself.
-- The swing modes have other names. The migration picks the name that moves the louvers to the same position as before.
-- New entities, such as the indoor temperature sensor, get new entity IDs.
+- The swing modes have other names.
+- There are new entities, such as the indoor temperature sensor.
+
+### Manual install
+
+With a manual install, the Marketplace is not involved, and your devices can move by themselves. Their entity IDs, areas, names and history then stay.
+
+1. Copy `custom_components/gree_custom` next to the 4.x folder `custom_components/gree`, and restart Home Assistant. The devices move at that start. If you came from a 4.x release older than the last one, nothing happens yet. Then go to **Settings** > **Devices & Services** > **Add Integration**, pick **Gree A/C**, and the move starts.
+2. A repair issue asks you to delete the folder `custom_components/gree`. Delete it and restart. The old 4.x entries stay, disabled. A second repair issue, **Remove the old Gree 4.x config entries**, lets you remove them.
+3. If you used a `gree:` block in `configuration.yaml`, it keeps working for now. A repair issue shows the `gree_custom:` block that replaces it. See [Legacy gree: block](configuration.md#legacy-gree-block).
 
 ## Going back to 4.x
 
-You can go back to 4.x without setting it up again, and keep your entity IDs, areas and device names. This needs **4.0.12 or later**. Older 4.x releases do not move your devices back.
+Going back to 4.x through the Marketplace means setting 4.x up again, for the same reason as above.
 
-1. In HACS, install 4.0.12 or later of the 4.x line.
-2. Delete the folder `custom_components/gree_custom`. HACS leaves it in place.
-3. If you have a `gree_custom:` block in `configuration.yaml`, comment it out.
-4. If you had a `gree:` block, un-comment it. Otherwise go to **Settings** > **Devices & services**, and enable one of the disabled Gree 4.x entries. Until the restart in the next step, that entry shows an error that this version is still installed. That is expected.
-5. Restart Home Assistant.
+1. Delete every **Gree A/C** entry under **Settings** > **Devices & Services**.
+2. If you have a `gree_custom:` block in `configuration.yaml`, comment it out.
+3. Remove the download in the Marketplace, and restart Home Assistant.
+4. Install the 4.x line. Its releases are 4.0.18 and later, from the `v4` branch.
+5. Restart Home Assistant and set 4.x up again.
 
-4.x then moves your devices and entities back and enables its entries.
-
-Good to know:
-
-- If you removed the old 4.x entries through the repair issue, they cannot come back. Then you set 4.x up again.
-- If you moved to this version with an early alpha, your devices are not moved back.
-- Switches that this version removed come back with 4.x.
-- Entities that only exist in this version are removed. They come back when you install this version again.
-- If you install this version again later, your devices move again, like the first time.
+With a manual install, and the disabled 4.x entries still there, 4.x can move your devices back with their entity IDs. This needs 4.0.12 or later. Install it, delete the folder `custom_components/gree_custom`, and comment out a `gree_custom:` block. Then un-comment your `gree:` block, or enable one of the disabled Gree 4.x entries, and restart. The steps behind this are in [config-entry.md](config-entry.md#migration-from-4x).
 
 ## Next step
 
