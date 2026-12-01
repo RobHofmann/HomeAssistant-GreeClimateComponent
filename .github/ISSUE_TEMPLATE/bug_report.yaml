@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        ** Hi there 👋 **
+        **Hi there** 👋
         Thanks for helping us improve the integration by reporting a bug!
         Please fill in as much information as possible about your bug to avoid unnecessary and time-consuming back-and-forth communication.
 
@@ -90,7 +90,7 @@ body:
       label: Log
       description: |
         Please share your Home Assistant logs here. Make sure to remove any personal/secret information.
-        See [Troubleshooting](/docs/troubleshooting.md#enable-debug-logging).
+        See [Troubleshooting](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/blob/master/docs/troubleshooting.md#enable-debug-logging).
     validations:
       required: false
       accept: ".log,.txt"
