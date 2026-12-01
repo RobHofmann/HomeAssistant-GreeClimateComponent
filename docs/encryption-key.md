@@ -34,3 +34,5 @@ Some devices also check a user ID, called `uid`. The default is 0 and works for 
 ## Encryption versions
 
 There are two versions of the encryption. The integration detects the version by itself when the **Encryption Version** option is **Auto-Detect**, which is the default. After a successful bind it stores the detected version. Set the version by hand only when you know the device needs it. Over the cloud the version is always 1.
+
+To detect the version, the integration tries the versions one after the other. It starts with the version you set, then tries version 1 and then version 2. A try that fails is logged at debug level only, with its stack trace, because a later try can still work. The log shows an error only when no version works, with the last failure attached. A try that times out can still log a warning for each retry (`Error communicating with <ip>. Attempt n/m`).

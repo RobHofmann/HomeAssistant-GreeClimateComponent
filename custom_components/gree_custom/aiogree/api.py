@@ -1009,10 +1009,14 @@ async def gree_try_bind(
             )
 
         except GreeError as err:
-            _LOGGER.exception(
+            # A failed attempt is normal while the versions are tried in turn,
+            # so it is only logged at DEBUG. The ERROR comes below, and only
+            # when no version worked.
+            _LOGGER.debug(
                 "[%s] Error in bind request using encryption key with version %d",
                 transport,
                 cipher.version,
+                exc_info=True,
             )
 
             # In case we are testing multiple ciphers, don't raise,
@@ -1057,6 +1061,12 @@ async def gree_try_bind(
                 cipher=get_cipher(cipher.version, ret_key),
             )
 
+    _LOGGER.error(
+        "[%s] Binding failed with every encryption version for %s",
+        transport,
+        mac_addr_controller,
+        exc_info=error,
+    )
     raise GreeBindingError(
         f"Binding failed: Unable to obtain valid encryption version and key pair for {mac_addr_controller} at {transport}"
     ) from error
