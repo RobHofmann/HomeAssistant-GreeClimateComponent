@@ -6,7 +6,12 @@ import json
 import logging
 from typing import Any, TypeVar
 
-from .cipher import CipherBase
+from .cipher import (
+    GREE_GENERIC_DEVICE_KEY_ECB,
+    CipherBase,
+    EncryptionVersion,
+    get_cipher,
+)
 from .const import MAX_PACK_SIZE, MAX_TEMP_C, MAX_TEMP_F, MIN_TEMP_C, MIN_TEMP_F
 from .errors import GreeError
 
@@ -62,6 +67,15 @@ def gree_decrypt_pack(
 
     if encoded_pack := recv_json.get("pack"):
         tag = recv_json.get("tag")
+        if (
+            tag is not None
+            and cipher.version == EncryptionVersion.V1
+            and cipher.key == GREE_GENERIC_DEVICE_KEY_ECB
+        ):
+            # GREE PROTOCOL: some V2 firmwares (seen: ver V2.0.0) answer a scan
+            # under AES-GCM with the generic GCM key, even when the scan went
+            # out with the generic V1 key. The tag shows it is a GCM reply.
+            cipher = get_cipher(EncryptionVersion.V2)
         decrypted_pack = cipher.decrypt(encoded_pack, tag)
         # Replace encrypted pack with decrypted data
         recv_json["pack"] = json.loads(decrypted_pack)

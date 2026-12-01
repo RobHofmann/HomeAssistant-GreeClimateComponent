@@ -16,6 +16,7 @@ seconds. Keep windows short unless the test is about the window.
 from collections.abc import AsyncIterator, Callable
 from typing import Any, override
 
+from aiogree.cipher import EncryptionVersion
 from aiogree.transport_udp import GreeUdpTransport
 import pytest
 
@@ -212,3 +213,23 @@ async def test_a_reply_without_a_mac_is_skipped(
 
     assert found == []
     assert any("No MAC address in response" in line for line in gree_logs.messages())
+
+
+async def test_a_v2_device_that_answers_the_scan_under_gcm_is_found(
+    loopback_ip: str, discover_all: DiscoverAll, discover_one: DiscoverOne
+) -> None:
+    """A V2 unit answers the V1 scan under GCM (issues 610 and 612).
+
+    The fake answers a scan with the generic key of its own version, so a V2
+    fake sends a GCM reply with a tag, as firmware ver V2.0.0 does.
+    """
+    fake = FakeGreeDevice(name="GCM unit", encryption_version=EncryptionVersion.V2)
+    await fake.start(loopback_ip, DISCOVERY_PORT)
+    try:
+        broadcast = await discover_all([fake.host], timeout=1)
+        targeted = await discover_one(fake.host, timeout=1)
+    finally:
+        fake.close()
+
+    assert [(d.mac, d.name) for d in broadcast] == [(DEFAULT_MAC, "GCM unit")]
+    assert [(d.mac, d.name) for d in targeted] == [(DEFAULT_MAC, "GCM unit")]

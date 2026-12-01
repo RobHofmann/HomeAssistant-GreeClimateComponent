@@ -257,3 +257,22 @@ async def test_a_command_with_none_in_val_is_accepted() -> None:
         device.close()
 
     assert result == wanted
+
+
+async def test_connect_accepts_a_scan_reply_under_gcm() -> None:
+    """The targeted scan in connect() must read a GCM reply too (issue 612).
+
+    Before the fix this raised a ValueError from the V1 decrypt, and the
+    config flow reported an unknown error while binding.
+    """
+    device = FakeGreeDevice(encryption_version=EncryptionVersion.V2)
+    await device.start()
+    transport = GreeUdpTransport(device.host, device.port, max_retries=1, timeout=0.5)
+
+    try:
+        await transport.connect()
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    assert device.requests[0] == {"t": "scan"}

@@ -229,3 +229,29 @@ def test_a_pack_survives_encrypt_and_decrypt() -> None:
     assert isinstance(encrypted["pack"], str)
     assert "tag" in encrypted
     assert gree_decrypt_pack(encrypted, cipher)["pack"] == original
+
+
+def test_a_gcm_scan_reply_is_read_with_the_generic_gcm_key() -> None:
+    """Some V2 firmwares answer a V1 scan under GCM with the generic GCM key.
+
+    Seen on firmware ver V2.0.0 (issues 610 and 612). The tag in the reply is
+    the only sign, so the generic V1 cipher must switch to the generic V2 one.
+    """
+    scan_info = {"t": "dev", "mac": "aabbccddeeff", "ver": "V2.0.0"}
+    reply = gree_encrypt_pack(
+        {"t": "pack", "pack": dict(scan_info)}, get_cipher(EncryptionVersion.V2)
+    )
+
+    assert (
+        gree_decrypt_pack(reply, get_cipher(EncryptionVersion.V1))["pack"] == scan_info
+    )
+
+
+def test_a_tagged_reply_under_a_session_key_does_not_switch_to_the_generic_key() -> (
+    None
+):
+    """Only the generic V1 cipher switches. A V1 session key stays as it is."""
+    reply = gree_encrypt_pack({"pack": {"t": "dat"}}, get_cipher(EncryptionVersion.V2))
+
+    with pytest.raises(ValueError, match="block length"):
+        gree_decrypt_pack(reply, get_cipher(EncryptionVersion.V1, "0123456789abcdef"))
