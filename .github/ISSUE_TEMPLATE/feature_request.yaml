@@ -18,7 +18,7 @@ body:
       options:
         - label: "I made sure that there are [**no existing issues**](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues) to which I could contribute my information."
           required: true
-        - label: "**I have taken the time to fill in all the required details. I understand that the bug report will be dismissed otherwise.**"
+        - label: "**I have taken the time to fill in all the required details. I understand that the feature request will be dismissed otherwise.**"
           required: true
         - label: "This issue contains only one feature request."
           required: true
