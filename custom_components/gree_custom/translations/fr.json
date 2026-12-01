@@ -463,11 +463,11 @@
         },
         "legacy_yaml": {
             "title": "Mettez à jour votre configuration Gree 4.x",
-            "description": "Certains appareils Gree proviennent encore de la configuration de Gree 4.x : le bloc `gree:` dans `configuration.yaml`, ou des appareils configurés dans l'interface 4.x alors qu'un bloc YAML gère les appareils locaux. Cette version les convertit à chaque démarrage, pour qu'ils continuent de fonctionner. Cet import hérité sera supprimé dans une version ultérieure.\n\nMettez en commentaire le bloc `gree:` et conservez-le au cas où vous voudriez revenir à 4.x. Collez ensuite le bloc ci-dessous. Si vous avez déjà un bloc `gree_custom:`, ajoutez plutôt les appareils ci-dessous sous son `devices:`. Redémarrez ensuite Home Assistant. Ce message disparaît lorsque plus aucun appareil ne dépend de la configuration 4.x.\n\n```yaml\n{yaml}\n```"
+            "description": "Certains appareils Gree proviennent encore de la configuration de Gree 4.x : le bloc `gree:` dans `configuration.yaml`, ou des appareils configurés dans l'interface 4.x alors qu'un bloc YAML gère les appareils locaux. Cette version les convertit à chaque démarrage, pour qu'ils continuent de fonctionner. Cet import hérité sera supprimé dans une version ultérieure.\n\nMettez en commentaire le bloc `gree:`. Collez ensuite le bloc ci-dessous. Si vous avez déjà un bloc `gree_custom:`, ajoutez plutôt les appareils ci-dessous sous son `devices:`. Redémarrez ensuite Home Assistant. Ce message disparaît lorsque plus aucun appareil ne dépend de la configuration 4.x.\n\n```yaml\n{yaml}\n```"
         },
         "legacy_folder": {
             "title": "Supprimez les anciens fichiers Gree 4.x",
-            "description": "Le dossier `custom_components/gree` de Gree 4.x est toujours installé. HACS ne le supprime pas lorsqu'il installe cette version. Les appareils de Gree 4.x sont transférés vers cette intégration, et les anciennes entrées de configuration 4.x sont désactivées.\n\nSupprimez le dossier `custom_components/gree` et redémarrez Home Assistant. Les anciennes entrées de configuration restent désactivées, vous pouvez donc revenir à 4.x. Une réparation distincte vous permet de les supprimer."
+            "description": "Le dossier `custom_components/gree` de Gree 4.x est toujours installé. HACS ne le supprime pas lorsqu'il installe cette version. Les appareils de Gree 4.x sont transférés vers cette intégration, et les anciennes entrées de configuration 4.x sont désactivées.\n\nSupprimez le dossier `custom_components/gree` et redémarrez Home Assistant. Les anciennes entrées de configuration restent désactivées. Une réparation distincte vous permet de les supprimer."
         },
         "legacy_entries": {
             "title": "Supprimez les anciennes entrées de configuration Gree 4.x",
@@ -475,7 +475,7 @@
                 "step": {
                     "confirm": {
                         "title": "Supprimez les anciennes entrées de configuration Gree 4.x",
-                        "description": "Vos appareils fonctionnent maintenant avec cette intégration. Les anciennes entrées de configuration de Gree 4.x sont conservées, désactivées, pour que vous puissiez revenir à 4.x sans tout reconfigurer.\n\nSélectionnez **Supprimer** pour supprimer ces anciennes entrées. Ensuite, revenir à 4.x nécessitera de tout reconfigurer.",
+                        "description": "Vos appareils fonctionnent maintenant avec cette intégration. Les anciennes entrées de configuration de Gree 4.x sont conservées, désactivées.\n\nSélectionnez **Supprimer** pour supprimer ces anciennes entrées.",
                         "submit": "Supprimer"
                     }
                 }

@@ -463,11 +463,11 @@
         },
         "legacy_yaml": {
             "title": "Gree yapılandırmanızı 4.x'ten güncelleyin",
-            "description": "Bazı Gree cihazları hâlâ Gree 4.x yapılandırmasından geliyor: `configuration.yaml` içindeki `gree:` bloğu veya bir YAML bloğu yerel cihazları yönetirken 4.x arayüzünde kurduğunuz cihazlar. Bu sürüm onları her başlatmada dönüştürür, böylece çalışmaya devam ederler. Bu eski içe aktarma ileriki bir sürümde kaldırılacak.\n\n`gree:` bloğunu yorum satırına alın ve 4.x'e geri dönmek isterseniz diye saklayın. Ardından aşağıdaki bloğu yapıştırın. Zaten bir `gree_custom:` bloğunuz varsa, bunun yerine aşağıdaki cihazları onun `devices:` altına ekleyin. Ardından Home Assistant'ı yeniden başlatın. Hiçbir cihaz artık 4.x yapılandırmasına bağlı olmadığında bu mesaj kaybolur.\n\n```yaml\n{yaml}\n```"
+            "description": "Bazı Gree cihazları hâlâ Gree 4.x yapılandırmasından geliyor: `configuration.yaml` içindeki `gree:` bloğu veya bir YAML bloğu yerel cihazları yönetirken 4.x arayüzünde kurduğunuz cihazlar. Bu sürüm onları her başlatmada dönüştürür, böylece çalışmaya devam ederler. Bu eski içe aktarma ileriki bir sürümde kaldırılacak.\n\n`gree:` bloğunu yorum satırına alın. Ardından aşağıdaki bloğu yapıştırın. Zaten bir `gree_custom:` bloğunuz varsa, bunun yerine aşağıdaki cihazları onun `devices:` altına ekleyin. Ardından Home Assistant'ı yeniden başlatın. Hiçbir cihaz artık 4.x yapılandırmasına bağlı olmadığında bu mesaj kaybolur.\n\n```yaml\n{yaml}\n```"
         },
         "legacy_folder": {
             "title": "Eski Gree 4.x dosyalarını kaldırın",
-            "description": "Gree 4.x'ten kalan `custom_components/gree` klasörü hâlâ yüklü. HACS bu sürümü yüklerken onu kaldırmaz. Gree 4.x cihazları bu entegrasyona taşındı ve eski 4.x yapılandırma girişleri devre dışı bırakıldı.\n\n`custom_components/gree` klasörünü silin ve Home Assistant'ı yeniden başlatın. Eski yapılandırma girişleri devre dışı kalır, böylece 4.x'e geri dönebilirsiniz. Ayrı bir onarım, bunları kaldırmanızı sağlar."
+            "description": "Gree 4.x'ten kalan `custom_components/gree` klasörü hâlâ yüklü. HACS bu sürümü yüklerken onu kaldırmaz. Gree 4.x cihazları bu entegrasyona taşındı ve eski 4.x yapılandırma girişleri devre dışı bırakıldı.\n\n`custom_components/gree` klasörünü silin ve Home Assistant'ı yeniden başlatın. Eski yapılandırma girişleri devre dışı kalır. Ayrı bir onarım, bunları kaldırmanızı sağlar."
         },
         "legacy_entries": {
             "title": "Eski Gree 4.x yapılandırma girişlerini kaldırın",
@@ -475,7 +475,7 @@
                 "step": {
                     "confirm": {
                         "title": "Eski Gree 4.x yapılandırma girişlerini kaldırın",
-                        "description": "Cihazlarınız artık bu entegrasyonda çalışıyor. Gree 4.x'in eski yapılandırma girişleri devre dışı olarak saklanıyor, böylece yeniden kurmadan 4.x'e geri dönebilirsiniz.\n\nBu eski girişleri kaldırmak için **Kaldır**'ı seçin. Bundan sonra 4.x'e geri dönmek, onu yeniden kurmak anlamına gelir.",
+                        "description": "Cihazlarınız artık bu entegrasyonda çalışıyor. Gree 4.x'in eski yapılandırma girişleri devre dışı olarak saklanıyor.\n\nBu eski girişleri kaldırmak için **Kaldır**'ı seçin.",
                         "submit": "Kaldır"
                     }
                 }

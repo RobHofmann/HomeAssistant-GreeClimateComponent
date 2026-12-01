@@ -463,11 +463,11 @@
         },
         "legacy_yaml": {
             "title": "Frissítse a Gree 4.x konfigurációját",
-            "description": "Egyes Gree eszközök még a Gree 4.x konfigurációjából származnak: a `configuration.yaml` `gree:` blokkjából, vagy olyan eszközök, amelyeket a 4.x felületén állított be, miközben egy YAML blokk kezeli a helyi eszközöket. Ez a verzió minden indításkor átalakítja őket, így továbbra is működnek. Ez a régi importálás egy későbbi verzióban megszűnik.\n\nTegye megjegyzésbe a `gree:` blokkot, és őrizze meg arra az esetre, ha vissza szeretne térni a 4.x-hez. Ezután illessze be az alábbi blokkot. Ha már van `gree_custom:` blokkja, inkább annak `devices:` részébe vegye fel az alábbi eszközöket. Ezután indítsa újra a Home Assistantot. Ez az üzenet eltűnik, amikor már egyetlen eszköz sem függ a 4.x konfigurációtól.\n\n```yaml\n{yaml}\n```"
+            "description": "Egyes Gree eszközök még a Gree 4.x konfigurációjából származnak: a `configuration.yaml` `gree:` blokkjából, vagy olyan eszközök, amelyeket a 4.x felületén állított be, miközben egy YAML blokk kezeli a helyi eszközöket. Ez a verzió minden indításkor átalakítja őket, így továbbra is működnek. Ez a régi importálás egy későbbi verzióban megszűnik.\n\nTegye megjegyzésbe a `gree:` blokkot. Ezután illessze be az alábbi blokkot. Ha már van `gree_custom:` blokkja, inkább annak `devices:` részébe vegye fel az alábbi eszközöket. Ezután indítsa újra a Home Assistantot. Ez az üzenet eltűnik, amikor már egyetlen eszköz sem függ a 4.x konfigurációtól.\n\n```yaml\n{yaml}\n```"
         },
         "legacy_folder": {
             "title": "Távolítsa el a régi Gree 4.x fájlokat",
-            "description": "A Gree 4.x `custom_components/gree` mappája még telepítve van. A HACS nem távolítja el, amikor ezt a verziót telepíti. A Gree 4.x eszközei átkerültek ebbe az integrációba, a régi 4.x konfigurációs bejegyzések pedig le vannak tiltva.\n\nTörölje a `custom_components/gree` mappát, és indítsa újra a Home Assistantot. A régi konfigurációs bejegyzések letiltva maradnak, így visszatérhet a 4.x-hez. Egy külön javítással eltávolíthatja őket."
+            "description": "A Gree 4.x `custom_components/gree` mappája még telepítve van. A HACS nem távolítja el, amikor ezt a verziót telepíti. A Gree 4.x eszközei átkerültek ebbe az integrációba, a régi 4.x konfigurációs bejegyzések pedig le vannak tiltva.\n\nTörölje a `custom_components/gree` mappát, és indítsa újra a Home Assistantot. A régi konfigurációs bejegyzések letiltva maradnak. Egy külön javítással eltávolíthatja őket."
         },
         "legacy_entries": {
             "title": "Távolítsa el a régi Gree 4.x konfigurációs bejegyzéseket",
@@ -475,7 +475,7 @@
                 "step": {
                     "confirm": {
                         "title": "Távolítsa el a régi Gree 4.x konfigurációs bejegyzéseket",
-                        "description": "Az eszközei most már ezen az integráción futnak. A Gree 4.x régi konfigurációs bejegyzései letiltva megmaradnak, így újbóli beállítás nélkül visszatérhet a 4.x-hez.\n\nVálassza az **Eltávolítás** lehetőséget a régi bejegyzések eltávolításához. Ezután a 4.x-hez való visszatéréshez újra be kell állítania azt.",
+                        "description": "Az eszközei most már ezen az integráción futnak. A Gree 4.x régi konfigurációs bejegyzései letiltva megmaradnak.\n\nVálassza az **Eltávolítás** lehetőséget a régi bejegyzések eltávolításához.",
                         "submit": "Eltávolítás"
                     }
                 }
