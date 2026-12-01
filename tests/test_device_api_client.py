@@ -13,9 +13,10 @@ up with a wrong limit that stays until the next rebind.
 # pytest pattern, not shadowing.
 
 from collections.abc import AsyncIterator
+import logging
 
 from aiogree import device_api_client
-from aiogree.api import POLLED_PROPS, GreeProp
+from aiogree.api import POLLED_PROPS, GreeProp, gree_try_bind
 from aiogree.cipher import EncryptionVersion
 from aiogree.const import (
     MIN_PACK_PROPS,
@@ -140,6 +141,59 @@ async def test_a_device_that_never_answers_the_bind(device: FakeGreeDevice) -> N
         await transport.disconnect()
 
     assert not client.bound
+
+
+async def test_a_v2_device_binds_without_an_error_line(
+    gree_logs: RecordingHandler,
+) -> None:
+    """V1 is tried first and fails on a V2 unit. That is not an error yet.
+
+    The V1 bind goes unanswered, so it times out, and V2 then works. Users read
+    an ERROR with a stack trace as a broken setup (issue 606), so the failed
+    V1 attempt is logged at DEBUG, with its stack trace kept for debug logs.
+    """
+    fake = FakeGreeDevice(encryption_version=EncryptionVersion.V2)
+    await fake.start()
+    transport = GreeUdpTransport(fake.host, fake.port, max_retries=1, timeout=0.3)
+
+    try:
+        result = await gree_try_bind(fake.mac, 0, None, None, transport)
+    finally:
+        await transport.disconnect()
+        fake.close()
+
+    assert result.encryption_version == EncryptionVersion.V2
+    assert result.encryption_key == DEFAULT_SESSION_KEY
+    assert not [r for r in gree_logs.records if r.levelno >= logging.ERROR]
+
+    failed_v1 = [
+        r
+        for r in gree_logs.records
+        if r.levelno == logging.DEBUG
+        and "Error in bind request" in r.getMessage()
+        and r.getMessage().endswith("version 1")
+    ]
+    assert len(failed_v1) == 1
+    assert failed_v1[0].exc_info is not None
+
+
+async def test_a_bind_that_fails_with_every_version_logs_one_error(
+    device: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Only when no version works is there an ERROR, and only one."""
+    device.answer_bind = False
+    transport = GreeUdpTransport(device.host, device.port, max_retries=1, timeout=0.3)
+
+    try:
+        with pytest.raises(GreeBindingError):
+            await gree_try_bind(device.mac, 0, None, None, transport)
+    finally:
+        await transport.disconnect()
+
+    errors = [r for r in gree_logs.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1
+    assert "every encryption version" in errors[0].getMessage()
+    assert errors[0].exc_info is not None
 
 
 async def test_a_device_without_a_column_limit(
