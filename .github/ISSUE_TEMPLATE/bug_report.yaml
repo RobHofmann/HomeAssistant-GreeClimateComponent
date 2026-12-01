@@ -1,7 +1,7 @@
 name: Bug Report
 description: File a bug report.
 title: "[Bug]: "
-labels: ["bug", "needs triage"]
+labels: ["bug"]
 type: bug
 body:
   - type: markdown
@@ -90,7 +90,7 @@ body:
       label: Log
       description: |
         Please share your Home Assistant logs here. Make sure to remove any personal/secret information.
-        See [Troubleshooting](../../docs/troubleshooting.md#enable-debug-logging).
+        See [Troubleshooting](/docs/troubleshooting.md#enable-debug-logging).
     validations:
       required: false
       accept: ".log,.txt"
