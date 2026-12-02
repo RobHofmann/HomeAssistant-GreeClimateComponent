@@ -9,7 +9,7 @@ Home Assistant provides [several guidelines](https://developers.home-assistant.i
 This repository includes a DevContainer to improve the development experience. To use it ensure your are using a machine that support DevContainers
 
 
-1. Fork [this](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent) repository and clone your fork (for example at `gree-ha-climate`)
+1. Fork [this](https://github.com/hass-gree/gree-climate) repository and clone your fork (for example at `gree-ha-climate`)
 2. Create a branch for your changes in the cloned repo `git checkout -b my-branch-name`
 3. Open `gree-ha-climate` with VSCode, locally or with the Remote SSH extension
 4. Use the command **"Dev Containers: Reopen in Container"**
