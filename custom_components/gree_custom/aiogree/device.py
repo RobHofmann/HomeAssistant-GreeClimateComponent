@@ -499,22 +499,11 @@ class GreeDevice:
         for prop in TELEMETRY_TEMPERATURE_WINDOWS_C:
             self._state.invalidate_missing_property_group([prop])
 
-        # Then the frequency, after the temperatures. It is 0 while the
-        # compressor is stopped, so a 0 at bind does not prove that the unit
-        # has no frequency. A 0 is kept when the compressor temperature is
-        # reported, because a unit with that column usually has the frequency.
-        # Not always: some units answer 0 for ever (issue 615), so
+        # The frequency is kept when the unit answers the column, also at 0:
+        # it is 0 while the compressor rests, so a 0 at bind does not prove
+        # that the unit has no frequency. Some units answer 0 at all times
+        # (issue 615). So the user turns the frequency on as a feature, and
         # compressor_running only trusts a 0 after a value above 0.
-        # Without it, a 0 frequency is dropped. A frequency above 0 is always
-        # kept. The coil temperatures are not used here: a unit can have them
-        # without any compressor data, and a kept 0 would show idle for ever.
-        frequency = GreeProp.SENSOR_COMPRESSOR_FREQUENCY
-        if (
-            self._state.supports(frequency)
-            and self._state.get(frequency, 0) == 0
-            and not self._state.supports(GreeProp.SENSOR_COMPRESSOR_TEMPERATURE)
-        ):
-            self._state.remove(frequency)
 
         # The ducted unit of a zone controller answers StTem and StFahFlg too,
         # always with 0, the same as a zone set to 16 degrees Celsius. It has
@@ -853,8 +842,13 @@ class GreeDevice:
 
     @property
     def has_compressor_data(self) -> bool:
-        """Return True if the device reports the compressor frequency."""
+        """Return True if the device answers the compressor frequency column."""
         return self._state.supports(GreeProp.SENSOR_COMPRESSOR_FREQUENCY)
+
+    @property
+    def compressor_frequency_seen(self) -> bool:
+        """Return True if the frequency was above 0 since the bind."""
+        return self._compressor_frequency_seen
 
     @property
     def compressor_frequency(self) -> int | None:

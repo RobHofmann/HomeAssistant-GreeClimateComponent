@@ -5,15 +5,24 @@ import logging
 from typing import Any, override
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_NAME
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .aiogree.api import OperationMode
 from .aiogree.device import GreeDevice
 from .aiogree.errors import GreeBindingError, GreeConnectionError
-from .const import DOMAIN
+from .const import (
+    CONF_DEVICE_OPTIONS,
+    CONF_FEATURES,
+    DEFAULT_SUPPORTED_FEATURES,
+    DOMAIN,
+    GATTR_COMPRESSOR_RUNNING,
+)
 from .helpers import try_find_new_ip
 from .setpoint_memory import SetpointMemory
 
@@ -23,6 +32,13 @@ _LOGGER = logging.getLogger(__name__)
 # the command on the read right after it. A VRF gateway needs a moment to pass
 # a command on to the indoor unit and to update its cached state.
 FOLLOW_UP_REFRESH_DELAY = 2.0
+
+# The repair issue for a unit with the feature Compressor Running whose
+# frequency stays 0 (issue 615). The unit must be on in a mode that uses the
+# compressor for this long, without a frequency above 0 since the start.
+ISSUE_COMPRESSOR_FREQUENCY_ZERO = "compressor_frequency_zero"
+COMPRESSOR_CHECK_TIME = timedelta(minutes=60)
+COMPRESSOR_MODES = (OperationMode.cool, OperationMode.heat, OperationMode.dry)
 
 # Home Assistant config entry where the runtime data are Gree coordinators keyed by normalized MAC addresses ("xxxxxxxxxxxx").
 type GreeConfigEntry = ConfigEntry[dict[str, GreeCoordinator]]
@@ -66,6 +82,14 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         # its memory with its zones, which learn into it.
         self.setpoint_memory: SetpointMemory | None = None
         self.zone_coordinators: list[GreeCoordinator] = []
+        # The opt-in feature Compressor Running, see compressor_running.
+        self.compressor_feature: bool = GATTR_COMPRESSOR_RUNNING in device_config.get(
+            CONF_DEVICE_OPTIONS, {}
+        ).get(CONF_FEATURES, DEFAULT_SUPPORTED_FEATURES)
+        # Since when the unit is on in a mode that uses the compressor, while
+        # its frequency was never above 0. None when that is not the case.
+        self._compressor_check_since: datetime | None = None
+        self._compressor_issue_open: bool = False
 
     async def _setup(self) -> None:
         """Bind to the device before the first coordinator refresh.
@@ -77,6 +101,11 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         self.device.api_client.add_status_listener(self._device_pushed_status)
         # await self.device.bind()
         # We shouldn't arrive here without a bind successfully performed elsewhere
+
+        # A frequency above 0 is only known since this start, so an issue of
+        # an earlier start, or of a feature that is now off, must be proved
+        # again.
+        ir.async_delete_issue(self.hass, DOMAIN, self._compressor_issue_id)
 
     def _device_pushed_status(self, status: dict[str, str]) -> None:
         _LOGGER.debug("[%s] Got data pushed from the device", self.device.unique_id)
@@ -139,6 +168,74 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         # Here and only here: each call is then one new read of the device.
         if self.setpoint_memory is not None:
             self.setpoint_memory.learn(self.device)
+
+        self._check_compressor_frequency()
+
+    @property
+    def compressor_running(self) -> bool | None:
+        """Return True while the compressor runs, None when that is not known.
+
+        Not known when the user did not turn on the feature Compressor
+        Running: some units answer the frequency with 0 at all times (issue
+        615). The HVAC action then follows the HVAC mode.
+        """
+        if not self.compressor_feature:
+            return None
+        return self.device.compressor_running
+
+    @property
+    def _compressor_issue_id(self) -> str:
+        entry_id = self.config_entry.entry_id if self.config_entry else ""
+        return f"{ISSUE_COMPRESSOR_FREQUENCY_ZERO}_{entry_id}_{self.device.mac_address}"
+
+    def _check_compressor_frequency(self) -> None:
+        """Tell the user when the feature Compressor Running looks wrong.
+
+        When the unit is on in Cool, Heat or Dry for COMPRESSOR_CHECK_TIME,
+        and its frequency was never above 0 since the start, the unit most
+        likely does not report it. A repair issue then asks the user to turn
+        the feature off. A frequency above 0 removes the issue.
+        """
+        if not self.compressor_feature or not self.device.has_compressor_data:
+            return
+
+        if self.device.compressor_frequency_seen:
+            self._compressor_check_since = None
+            if self._compressor_issue_open:
+                self._compressor_issue_open = False
+                ir.async_delete_issue(self.hass, DOMAIN, self._compressor_issue_id)
+            return
+
+        if not (
+            self.device.power_mode and self.device.operation_mode in COMPRESSOR_MODES
+        ):
+            self._compressor_check_since = None
+            return
+
+        now = dt_util.utcnow()
+        if self._compressor_check_since is None:
+            self._compressor_check_since = now
+            return
+
+        if (
+            not self._compressor_issue_open
+            and now - self._compressor_check_since >= COMPRESSOR_CHECK_TIME
+        ):
+            self._compressor_issue_open = True
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._compressor_issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_COMPRESSOR_FREQUENCY_ZERO,
+                translation_placeholders={
+                    "device": self.device_config.get(CONF_DEVICE_OPTIONS, {}).get(
+                        CONF_NAME, self.device.mac_address
+                    ),
+                    "minutes": str(int(COMPRESSOR_CHECK_TIME.total_seconds() // 60)),
+                },
+            )
 
     async def push_device_status(self) -> None:
         """Push the current transient state to the device.

@@ -244,6 +244,7 @@
                 "faults": "Storingsdetectie",
                 "humidity_control": "Vochtigheidsregeling",
                 "auxiliary_heat": "Elektrische bijverwarming",
+                "compressor_running": "Compressor actief",
                 "zone": "Zoneschakelaar"
             }
         }
@@ -460,6 +461,10 @@
         "yaml_import_failed": {
             "title": "YAML-import mislukt",
             "description": "De YAML-configuratie voor {item} kon niet worden geïmporteerd: {reason}"
+        },
+        "compressor_frequency_zero": {
+            "title": "Compressor actief werkt niet op {device}",
+            "description": "{device} stond {minutes} minuten aan in Koelen, Verwarmen of Drogen, maar de compressorfrequentie bleef 0. Dit apparaat meldt zijn compressorfrequentie waarschijnlijk niet, dus de functie Compressor actief kan niet werken. Bewerk het apparaat in de Gree-integratie en zet Compressor actief uit onder Apparaatfuncties en -modi. Deze melding verdwijnt als het apparaat een frequentie boven 0 meldt."
         },
         "legacy_yaml": {
             "title": "Werk je Gree-configuratie uit 4.x bij",

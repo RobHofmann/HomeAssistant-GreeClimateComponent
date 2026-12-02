@@ -244,6 +244,7 @@
                 "faults": "Arıza Algılama",
                 "humidity_control": "Nem Kontrolü",
                 "auxiliary_heat": "Ek Isıtıcı",
+                "compressor_running": "Kompresör Çalışıyor",
                 "zone": "Bölge Anahtarı"
             }
         }
@@ -460,6 +461,10 @@
         "yaml_import_failed": {
             "title": "YAML içe aktarma başarısız",
             "description": "{item} için YAML yapılandırması içe aktarılamadı: {reason}"
+        },
+        "compressor_frequency_zero": {
+            "title": "Kompresör Çalışıyor, {device} cihazında çalışmıyor",
+            "description": "{device} {minutes} dakika boyunca Soğutma, Isıtma veya Nem Alma modunda açıktı, ancak kompresör frekansı 0 kaldı. Bu cihaz büyük olasılıkla kompresör frekansını bildirmiyor, bu yüzden Kompresör Çalışıyor özelliği çalışamaz. Gree entegrasyonunda cihazı düzenleyin ve Cihaz Özellikleri ve Modları altında Kompresör Çalışıyor seçeneğinin işaretini kaldırın. Cihaz 0'ın üzerinde bir frekans bildirdiğinde bu mesaj kaybolur."
         },
         "legacy_yaml": {
             "title": "Gree yapılandırmanızı 4.x'ten güncelleyin",

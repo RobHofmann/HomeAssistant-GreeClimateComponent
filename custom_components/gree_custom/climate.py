@@ -598,7 +598,7 @@ class GreeClimate(GreeEntity, ClimateEntity, RestoreEntity):  # pyright: ignore[
             hvac_mode = self.get_hvac_mode()
             self._attr_hvac_mode = hvac_mode
             self._attr_hvac_action = gree_hvac_action(
-                hvac_mode, self.device.compressor_running
+                hvac_mode, self.coordinator.compressor_running
             )
 
         if self._attr_supported_features & ClimateEntityFeature.FAN_MODE:

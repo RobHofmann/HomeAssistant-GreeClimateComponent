@@ -375,8 +375,12 @@ async def add_entry(
     methods: list[str],
     picks: list[str],
     hosts: list[str] | None = None,
+    options: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> ConfigEntry:
-    """Add a config entry through the user flow and wait until it is set up."""
+    """Add a config entry through the user flow and wait until it is set up.
+
+    `options` holds the changes to the device options form per device MAC.
+    """
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
@@ -392,7 +396,7 @@ async def add_entry(
 
     assert result["step_id"] == "device_picker", result
     result = await submit(hass, result, **{CONF_DEVICES: picks})
-    result = await submit_device_forms(hass, result, picks)
+    result = await submit_device_forms(hass, result, picks, options=options)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY, result
     await hass.async_block_till_done()

@@ -164,6 +164,9 @@ ATTR_FEATURES_TO_PROP_MAP: dict[str, list[GreeProp]] = {
     GATTR_FEAT_HUMIDITY: [GreeProp.FEATURE_HUMIDITY_CONTROL],
     GATTR_FEAT_AUXILIARY_HEAT: [GreeProp.FEAT_AUXILIARY_HEAT],
     GATTR_ZONE: [GreeProp.POWER],
+    # Compressor Frequency, Compressor Running and idle in the HVAC action.
+    # Some units answer CompressorFqy with 0 at all times (issue 615).
+    GATTR_COMPRESSOR_RUNNING: [GreeProp.SENSOR_COMPRESSOR_FREQUENCY],
 }
 
 # Features that only a zone has. Every unit has a Pow column, so the props
@@ -173,7 +176,7 @@ ZONE_ONLY_FEATURES: list[str] = [GATTR_ZONE]
 # Features the user must turn on. Many units answer the column without having
 # the function, so these are not in DEFAULT_SUPPORTED_FEATURES and are not
 # ticked when a device is added.
-OPT_IN_FEATURES: list[str] = [GATTR_FEAT_AUXILIARY_HEAT]
+OPT_IN_FEATURES: list[str] = [GATTR_FEAT_AUXILIARY_HEAT, GATTR_COMPRESSOR_RUNNING]
 
 ATTR_SENSORS_TO_PROP_MAP: dict[str, list[GreeProp]] = {
     GATTR_INDOOR_TEMPERATURE: [

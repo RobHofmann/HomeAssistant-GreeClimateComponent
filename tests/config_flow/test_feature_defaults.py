@@ -4,6 +4,10 @@ Auxiliary heat is opt-in: many units answer `AssHt` without having the heater,
 so a new device starts without it and an entry without a saved features list
 does not create the select.
 
+Compressor Running is opt-in too: some units answer `CompressorFqy` with 0
+at all times (issue 615), so a new device starts without the frequency
+entities and without idle in the HVAC action.
+
 UV Lamp is on by default, like Health: a unit without the lamp leaves
 `UvcControl` out of its reply, so the switch is only created when the unit
 answers the column (issue 585).
@@ -18,6 +22,7 @@ from custom_components.gree_custom.const import (
     CONF_FEATURES,
     DEFAULT_SUPPORTED_FEATURES,
     GATTR_BEEPER,
+    GATTR_COMPRESSOR_RUNNING,
     GATTR_FEAT_AUXILIARY_HEAT,
     GATTR_FEAT_HUMIDITY,
     GATTR_FEAT_UV_LAMP,
@@ -64,6 +69,24 @@ async def test_new_device_form_leaves_auxiliary_heat_unticked(
     assert GATTR_FEAT_AUXILIARY_HEAT in options
     assert GATTR_FEAT_AUXILIARY_HEAT not in default
     assert GATTR_BEEPER in default
+
+
+def test_compressor_running_is_opt_in() -> None:
+    """The feature is opt-in and not in the defaults for YAML and migrated entries."""
+    assert GATTR_COMPRESSOR_RUNNING in OPT_IN_FEATURES
+    assert GATTR_COMPRESSOR_RUNNING not in DEFAULT_SUPPORTED_FEATURES
+
+
+async def test_new_device_form_leaves_compressor_running_unticked(
+    hass: HomeAssistant,
+) -> None:
+    """The form offers the feature, but does not tick it for a new device."""
+    schema = setup_device_options_schema(hass, _unit_with_every_prop(), None)
+
+    default, options = _features_field(schema)
+
+    assert GATTR_COMPRESSOR_RUNNING in options
+    assert GATTR_COMPRESSOR_RUNNING not in default
 
 
 async def test_saved_features_keep_auxiliary_heat(hass: HomeAssistant) -> None:

@@ -244,6 +244,7 @@
                 "faults": "Detecção de Falhas",
                 "humidity_control": "Controle de Umidade",
                 "auxiliary_heat": "Aquecimento Auxiliar",
+                "compressor_running": "Compressor Ligado",
                 "zone": "Interruptor da Zona"
             }
         }
@@ -460,6 +461,10 @@
         "yaml_import_failed": {
             "title": "Falha na importação do YAML",
             "description": "Não foi possível importar a configuração YAML de {item}: {reason}"
+        },
+        "compressor_frequency_zero": {
+            "title": "Compressor Ligado não funciona em {device}",
+            "description": "{device} ficou ligado em Resfriar, Aquecer ou Desumidificar por {minutes} minutos, mas a frequência do compressor continuou em 0. Este aparelho provavelmente não informa a frequência do compressor, então o recurso Compressor Ligado não pode funcionar. Edite o dispositivo na integração Gree e desmarque Compressor Ligado em Recursos e Modos do Dispositivo. Esta mensagem some quando o aparelho informar uma frequência acima de 0."
         },
         "legacy_yaml": {
             "title": "Atualize sua configuração do Gree 4.x",

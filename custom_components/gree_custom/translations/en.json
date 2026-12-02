@@ -244,6 +244,7 @@
                 "faults": "Fault Detection",
                 "humidity_control": "Humidity Control",
                 "auxiliary_heat": "Auxiliary Heat",
+                "compressor_running": "Compressor Running",
                 "zone": "Zone Switch"
             }
         }
@@ -460,6 +461,10 @@
         "yaml_import_failed": {
             "title": "YAML import failed",
             "description": "The YAML configuration for {item} could not be imported: {reason}"
+        },
+        "compressor_frequency_zero": {
+            "title": "Compressor Running does not work on {device}",
+            "description": "{device} was on in Cool, Heat or Dry for {minutes} minutes, but its compressor frequency stayed 0. This unit most likely does not report its compressor frequency, so the feature Compressor Running cannot work. Edit the device in the Gree integration and untick Compressor Running under Device Features and Modes. This message goes away when the unit reports a frequency above 0."
         },
         "legacy_yaml": {
             "title": "Update your Gree configuration from 4.x",
