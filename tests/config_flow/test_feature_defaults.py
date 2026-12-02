@@ -16,6 +16,7 @@ answers the column (issue 585).
 from unittest.mock import MagicMock
 
 from custom_components.gree_custom.aiogree.api import DeviceType, GreeProp
+from custom_components.gree_custom.binary_sensor import SENSOR_TYPES
 from custom_components.gree_custom.config_schema import setup_device_options_schema
 from custom_components.gree_custom.const import (
     CONF_DEVICE_OPTIONS,
@@ -30,10 +31,12 @@ from custom_components.gree_custom.const import (
     DEVICE_TYPE_OPTIONS,
     GATTR_BEEPER,
     GATTR_COMPRESSOR_RUNNING,
+    GATTR_DEHUMIDIFIER_FAN_SPEED,
     GATTR_FEAT_AUXILIARY_HEAT,
     GATTR_FEAT_HUMIDITY,
     GATTR_FEAT_UV_LAMP,
     GATTR_TEMP_UNITS,
+    GATTR_WATER_TANK_FULL,
     OPT_IN_FEATURES,
 )
 from custom_components.gree_custom.platform_helpers import supported_descriptions
@@ -231,3 +234,19 @@ async def test_a_dehumidifier_form_leaves_out_the_climate_options(
         CONF_SWING_HORIZONTAL_MODES,
     } & set(_field_names(schema))
     assert GATTR_FEAT_HUMIDITY not in features
+
+
+def test_only_a_dehumidifier_gets_the_dehumidifier_entities() -> None:
+    """An AC that answers DwatFul and WdSpd gets no tank sensor or fan select."""
+    for device_type, expected in (
+        (DeviceType.AC_UNIT, False),
+        (DeviceType.DEHUMIDIFIER, True),
+    ):
+        unit = _unit_with_every_prop()
+        unit.device_type = device_type
+
+        sensors = {d.key for d in supported_descriptions(SENSOR_TYPES, unit, {})}
+        selects = {d.key for d in supported_descriptions(SELECT_TYPES, unit, {})}
+
+        assert (GATTR_WATER_TANK_FULL in sensors) is expected
+        assert (GATTR_DEHUMIDIFIER_FAN_SPEED in selects) is expected

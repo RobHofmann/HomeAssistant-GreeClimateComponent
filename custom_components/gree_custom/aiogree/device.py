@@ -246,7 +246,7 @@ class GreeDevice:
                 self._detect_device_type()
                 await self.fetch_device_status(first_fetch=True)
                 self._remove_unsupported_props()
-                self._detect_dehumidifier()
+                await self._detect_dehumidifier()
                 return
 
         raise error
@@ -286,24 +286,51 @@ class GreeDevice:
 
         _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
 
-    def _detect_dehumidifier(self) -> None:
+    async def _detect_dehumidifier(self) -> None:
         """Tell a standalone dehumidifier from an AC unit.
 
-        The user choice wins. Without one, a unit with a water tank and a
-        dehumidifier mode is a dehumidifier.
+        The user choice wins. Without one, a unit with a dehumidifier mode
+        that answers DwatFul is a dehumidifier. DwatFul is only asked here,
+        on its own, because some AC firmwares ignore a whole status request
+        with a column they do not know.
         """
-        if self._device_type is not DeviceType.AC_UNIT:
+        choice = self._device_type_choice
+        if self._device_type is not DeviceType.AC_UNIT or choice is DeviceType.AC_UNIT:
             return
 
-        if self._device_type_choice is not None:
-            self._device_type = self._device_type_choice
-        elif (
-            self._state.supports(GreeProp.SENSOR_WATER_TANK_FULL)
-            and self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL) in DehumidifierMode
+        if (
+            choice is None
+            and self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL)
+            not in DehumidifierMode
         ):
+            return
+
+        has_water_tank = await self._probe_water_tank()
+        if choice is DeviceType.DEHUMIDIFIER or has_water_tank:
             self._device_type = DeviceType.DEHUMIDIFIER
 
         _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
+
+    async def _probe_water_tank(self) -> bool:
+        """Ask for DwatFul alone, and poll it from now on if the unit answers."""
+        prop = GreeProp.SENSOR_WATER_TANK_FULL
+        try:
+            result = await self._api.query_props(
+                [prop.value], 1, error_as_missing=True, max_attempts=1
+            )
+        except GreeError:
+            _LOGGER.debug("[%s] No answer for %s", self.unique_id, prop)
+            return False
+
+        if prop.value not in result.prop_values:
+            return False
+
+        self._state.add(prop)
+        self._process_new_state(result.prop_values)
+        if not self._state.supports(prop):
+            self._state.remove(prop)
+            return False
+        return True
 
     def set_device_type_choice(self, choice: DeviceType | None) -> None:
         """Set the device type the user picked for a standalone unit. None means auto."""

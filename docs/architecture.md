@@ -104,7 +104,7 @@ State lives in `DeviceState`, one per device.
 - `info` holds the `InfoProp` values as strings.
 - `unknown` holds columns the device sent that we do not know. They show up in diagnostics.
 - `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is always supported.
-- `polled_properties` is the list that goes out on every poll. It only shrinks.
+- `polled_properties` is the list that goes out on every poll. It only shrinks, except that `add()` puts `DwatFul` in for a dehumidifier, see [protocol.md](protocol.md#dehumidifiers).
 
 ## Availability
 

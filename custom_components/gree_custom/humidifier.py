@@ -19,7 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .aiogree.api import DehumidifierMode, DeviceType
-from .aiogree.const import MAX_HUM_DEHUMIDIFIER_P, MIN_HUM_DEHUMIDIFIER_P
+from .aiogree.const import HUM_STEP_P, MAX_HUM_DEHUMIDIFIER_P, MIN_HUM_DEHUMIDIFIER_P
 from .const import DOMAIN, GATTR_DEHUMIDIFIER
 from .coordinator import GreeConfigEntry, GreeCoordinator
 from .entity import GreeEntity, GreeEntityDescription
@@ -76,6 +76,7 @@ class GreeDehumidifier(GreeEntity, HumidifierEntity, RestoreEntity):  # pyright:
 
     _attr_min_humidity = MIN_HUM_DEHUMIDIFIER_P
     _attr_max_humidity = MAX_HUM_DEHUMIDIFIER_P
+    _attr_target_humidity_step = HUM_STEP_P
 
     def __init__(
         self,

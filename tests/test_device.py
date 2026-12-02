@@ -1448,10 +1448,55 @@ async def test_a_unit_with_a_water_tank_is_a_dehumidifier(
         await transport.disconnect()
 
 
-async def test_an_ac_unit_is_not_a_dehumidifier(bound: GreeDevice) -> None:
-    """A unit that answers DwatFul but has an AC humidity control mode stays an AC unit."""
-    assert bound.supports_property(GreeProp.SENSOR_WATER_TANK_FULL)
+async def test_an_ac_unit_is_not_a_dehumidifier(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """A unit with an AC humidity control mode is never asked for DwatFul."""
+    asked = {col for pack in unit.packs for col in pack.get("cols", [])}
+
     assert bound.device_type is DeviceType.AC_UNIT
+    assert GreeProp.SENSOR_WATER_TANK_FULL.value not in asked
+    assert not bound.supports_property(GreeProp.SENSOR_WATER_TANK_FULL)
+
+
+async def test_an_ac_that_ignores_dwatful_still_binds_and_polls() -> None:
+    """Some firmwares ignore a whole request with an unknown column."""
+    fake = FakeGreeDevice(
+        ignored_props={GreeProp.SENSOR_WATER_TANK_FULL.value},
+        unsupported_props={GreeProp.SENSOR_WATER_TANK_FULL.value},
+    )
+    fake.values.update(LIVE_VALUES)
+    await fake.start()
+    device, transport = await bind(fake)
+
+    try:
+        fake.values[GreeProp.POWER.value] = 0
+        await device.fetch_device_status()
+
+        assert device.device_type is DeviceType.AC_UNIT
+        assert device.power_mode is False
+    finally:
+        await transport.disconnect()
+        fake.close()
+
+
+async def test_a_dehumidifier_mode_without_dwatful_stays_an_ac_unit() -> None:
+    """Auto-detect asks for DwatFul alone, and a unit that ignores it keeps polling."""
+    fake = FakeGreeDevice(ignored_props={GreeProp.SENSOR_WATER_TANK_FULL.value})
+    fake.values.update(UNDETECTED_DEHUMIDIFIER_VALUES)
+    await fake.start()
+    device, transport = await bind(fake)
+
+    try:
+        fake.values[GreeProp.POWER.value] = 1
+        await device.fetch_device_status()
+
+        assert device.device_type is DeviceType.AC_UNIT
+        assert device.power_mode is True
+        assert not device.supports_property(GreeProp.SENSOR_WATER_TANK_FULL)
+    finally:
+        await transport.disconnect()
+        fake.close()
 
 
 async def test_the_dehumidifier_sends_mode_and_target_humidity(

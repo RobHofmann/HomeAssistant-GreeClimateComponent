@@ -122,7 +122,9 @@ PROP_KEY_TO_ENUM = {prop.value: prop for prop in GreeProp}
 # never read. The first poll drops every prop a device does not answer, so a
 # unit without the zone controller columns asks for them only once.
 POLLED_PROPS: tuple[GreeProp, ...] = tuple(
-    p for p in GreeProp if p not in (GreeProp.BEEPER, GreeProp.BEEPER_NEW)
+    p
+    for p in GreeProp
+    if p not in (GreeProp.BEEPER, GreeProp.BEEPER_NEW, GreeProp.SENSOR_WATER_TANK_FULL)
 )
 
 
