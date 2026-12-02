@@ -13,8 +13,9 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .aiogree.api import DeviceType
 from .aiogree.device import GreeDevice
-from .const import GATTR_COMPRESSOR_RUNNING, GATTR_FAULTS
+from .const import GATTR_COMPRESSOR_RUNNING, GATTR_FAULTS, GATTR_WATER_TANK_FULL
 from .coordinator import GreeConfigEntry, GreeCoordinator
 from .entity import GreeEntity, GreeEntityDescription
 from .platform_helpers import supported_descriptions
@@ -50,6 +51,14 @@ SENSOR_TYPES: list[GreeBinarySensorDescription] = [
         entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_func=lambda device: device.compressor_running,
+    ),
+    GreeBinarySensorDescription(
+        key=GATTR_WATER_TANK_FULL,
+        translation_key=GATTR_WATER_TANK_FULL,
+        device_filter=lambda device: device.device_type is DeviceType.DEHUMIDIFIER,
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_func=lambda device: device.water_tank_full,
+        auto_device_support=True,
     ),
 ]
 

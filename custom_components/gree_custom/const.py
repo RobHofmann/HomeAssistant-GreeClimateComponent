@@ -4,6 +4,7 @@ from homeassistant.components.climate import HVACMode  # pyright: ignore[reportP
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_TOKEN, UnitOfTemperature
 
 from .aiogree.api import (
+    DeviceType,
     FanSpeed,
     GreeProp,
     HorizontalSwingMode,
@@ -66,6 +67,13 @@ CONF_FEATURES = "features"
 CONF_TEMPERATURE_STEP = "target_temp_step"
 CONF_HALF_DEGREES = "half_degrees"
 CONF_PREFER_CLOUD = "prefer_cloud"
+CONF_DEVICE_TYPE = "device_type"
+DEVICE_TYPE_AUTO = "auto"
+DEVICE_TYPE_OPTIONS = [
+    DEVICE_TYPE_AUTO,
+    DeviceType.AC_UNIT.value,
+    DeviceType.DEHUMIDIFIER.value,
+]
 
 ENCRYPTION_VERSION_AUTO = "0"
 DEFAULT_ENCRYPTION_VERSION = ENCRYPTION_VERSION_AUTO
@@ -137,6 +145,10 @@ GATTR_OUTDOOR_COIL_TEMPERATURE = "outdoor_coil_temperature"
 
 GATTR_FAULTS = "faults"
 GATTR_COMPRESSOR_RUNNING = "compressor_running"
+GATTR_WATER_TANK_FULL = "water_tank_full"
+
+GATTR_DEHUMIDIFIER = "dehumidifier"
+GATTR_DEHUMIDIFIER_FAN_SPEED = "dehumidifier_fan_speed"
 
 ATTR_EXTERNAL_TEMPERATURE_SENSOR = "external_temperature_sensor"
 ATTR_EXTERNAL_HUMIDITY_SENSOR = "external_humidity_sensor"
@@ -194,9 +206,11 @@ ATTR_SENSORS_TO_PROP_MAP: dict[str, list[GreeProp]] = {
     GATTR_COMPRESSOR_TEMPERATURE: [GreeProp.SENSOR_COMPRESSOR_TEMPERATURE],
     GATTR_INDOOR_COIL_TEMPERATURE: [GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE],
     GATTR_OUTDOOR_COIL_TEMPERATURE: [GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE],
+    GATTR_WATER_TANK_FULL: [GreeProp.SENSOR_WATER_TANK_FULL],
 }
 
 CONF_TO_PROP_FEATURE_MAP: dict[str, list[GreeProp]] = {
+    GATTR_DEHUMIDIFIER_FAN_SPEED: [GreeProp.FAN_SPEED],
     GATTR_TEMP_UNITS: [
         GreeProp.TARGET_TEMPERATURE_UNIT_1,
         GreeProp.TARGET_TEMPERATURE_UNIT_2,

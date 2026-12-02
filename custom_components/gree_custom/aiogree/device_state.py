@@ -234,6 +234,11 @@ class DeviceState:
             GreeProp.BEEPER_NEW,
         )
 
+    def add(self, prop: GreeProp) -> None:
+        """Start polling a property that is not in the default poll."""
+        if prop not in self._props_to_poll:
+            self._props_to_poll = (*self._props_to_poll, prop)
+
     def remove(self, prop: GreeProp) -> None:
         """Remove a property from being polled."""
         self._props_to_poll = tuple(p for p in self._props_to_poll if p != prop)

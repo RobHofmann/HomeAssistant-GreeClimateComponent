@@ -52,6 +52,7 @@ For a cloud entry, `cloud` holds the account email, region, user id and token. T
 | `connection.uid` | User id sent in every pack. 0 for local. |
 | `options.name` | Device name in Home Assistant. Defaults to the name the unit reports, which is usually the tail of its MAC. |
 | `options.features` | Which optional switches to create. Only features the unit reported as supported are offered. |
+| `options.device_type` | `auto`, `ac_unit` or `dehumidifier`. Only for a standalone unit. Missing means `auto`. `GreeDevice.set_device_type_choice()` takes it before the bind, and `_detect_dehumidifier()` uses it instead of the detection. Older code ignores the key, so no version bump. |
 | `options.restore_states` | Restore the last known entity states after a restart. |
 | `options.setpoint_memory` | Remember the target temperature per mode, for a unit with a target temperature, or on the AC unit of a zone controller for all its zones. On by default. |
 | `options.half_degrees` | "Use half-degrees °C". Only offered when the unit answers a half degree column, see [protocol.md](protocol.md#half-degrees-celsius). Missing means off, except on a zone of a zone controller, where it means on. So an existing zone keeps its 0.5 step after the upgrade. It replaced `options.target_temp_step` in minor version 2. |

@@ -18,6 +18,7 @@ from .api import (
     ZONE_CONTROLLER_NAME_PREFIX,
     ZONE_CONTROLLER_TYPES,
     AuxiliaryHeatMode,
+    DehumidifierMode,
     DeviceType,
     EncryptionVersion,
     FanSpeed,
@@ -36,8 +37,10 @@ from .cloud_api import FirmwareInfoResponse, GreeRegion, gree_get_latest_firmwar
 from .const import (
     DEFAULT_DEVICE_USERID,
     MAX_HUM_COOL_P,
+    MAX_HUM_DEHUMIDIFIER_P,
     MAX_HUM_DRY_P,
     MIN_HUM_COOL_P,
+    MIN_HUM_DEHUMIDIFIER_P,
     MIN_HUM_DRY_P,
 )
 from .device_api_client import DeviceApiClient
@@ -141,6 +144,7 @@ class GreeDevice:
         self._firmware_protocol_version: str = ""
 
         self._device_type: DeviceType = DeviceType.AC_UNIT
+        self._device_type_choice: DeviceType | None = None
 
         # The column of each group that the device answers, see
         # _remove_unsupported_props. None until the first bind, or when the
@@ -242,6 +246,7 @@ class GreeDevice:
                 self._detect_device_type()
                 await self.fetch_device_status(first_fetch=True)
                 self._remove_unsupported_props()
+                await self._detect_dehumidifier()
                 return
 
         raise error
@@ -282,6 +287,57 @@ class GreeDevice:
             self._device_type = DeviceType.ZONE
 
         _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
+
+    async def _detect_dehumidifier(self) -> None:
+        """Tell a standalone dehumidifier from an AC unit.
+
+        The user choice wins. Without one, a unit with a dehumidifier mode
+        that answers DwatFul is a dehumidifier. A Dmod value that is also an
+        AC humidity control mode (2 is smart dry) never counts, so an AC is
+        never taken for a dehumidifier. DwatFul is only asked here, on its
+        own, because some AC firmwares ignore a whole status request with a
+        column they do not know.
+        """
+        choice = self._device_type_choice
+        if self._device_type is not DeviceType.AC_UNIT or choice is DeviceType.AC_UNIT:
+            return
+
+        mode = self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL)
+        if choice is None and (
+            mode not in DehumidifierMode or mode in HumidityControlMode
+        ):
+            return
+
+        has_water_tank = await self._probe_water_tank()
+        if choice is DeviceType.DEHUMIDIFIER or has_water_tank:
+            self._device_type = DeviceType.DEHUMIDIFIER
+
+        _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
+
+    async def _probe_water_tank(self) -> bool:
+        """Ask for DwatFul alone, and poll it from now on if the unit answers."""
+        prop = GreeProp.SENSOR_WATER_TANK_FULL
+        try:
+            result = await self._api.query_props(
+                [prop.value], 1, error_as_missing=True, max_attempts=1
+            )
+        except GreeError:
+            _LOGGER.debug("[%s] No answer for %s", self.unique_id, prop)
+            return False
+
+        if prop.value not in result.prop_values:
+            return False
+
+        self._state.add(prop)
+        self._process_new_state(result.prop_values)
+        if not self._state.supports(prop):
+            self._state.remove(prop)
+            return False
+        return True
+
+    def set_device_type_choice(self, choice: DeviceType | None) -> None:
+        """Set the device type the user picked for a standalone unit. None means auto."""
+        self._device_type_choice = choice
 
     async def unbind_device(self) -> None:
         """Properly disconnect the device from transport."""
@@ -1460,7 +1516,7 @@ class GreeDevice:
         # read every target_dry device as disabled.
         raw_value = self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL)
 
-        if raw_value is None:
+        if raw_value is None or self._device_type is DeviceType.DEHUMIDIFIER:
             return HumidityControlMode.disabled
 
         return HumidityControlMode(raw_value)
@@ -1554,3 +1610,41 @@ class GreeDevice:
             )
 
         self._state.set(GreeProp.FEATURE_HUMIDITY_TARGET, target)
+
+    @property
+    def water_tank_full(self) -> bool:
+        """Return True if the water tank of a dehumidifier is full."""
+        return self._state.get_bool(GreeProp.SENSOR_WATER_TANK_FULL)
+
+    @property
+    def dehumidifier_mode(self) -> DehumidifierMode | None:
+        """Return the dehumidifier mode, or None for an unknown value."""
+        raw_value = self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL)
+
+        if raw_value is None or raw_value not in DehumidifierMode:
+            return None
+
+        return DehumidifierMode(raw_value)
+
+    def set_dehumidifier_mode(self, mode: DehumidifierMode) -> None:
+        """Set the dehumidifier mode."""
+        self._state.set(GreeProp.FEATURE_HUMIDITY_CONTROL, mode.value)
+
+    @property
+    def target_humidity(self) -> int | None:
+        """Return the target humidity percentage of a dehumidifier."""
+        raw_value = self._state.get(GreeProp.FEATURE_HUMIDITY_TARGET)
+
+        if raw_value is None:
+            return None
+
+        return gree_get_target_humidity_p(raw_value)
+
+    def set_target_humidity(self, humidity_percentage: int) -> None:
+        """Set the target humidity percentage of a dehumidifier (multiples of 5)."""
+        self._state.set(
+            GreeProp.FEATURE_HUMIDITY_TARGET,
+            gree_get_target_humidity_prop_from_p(
+                humidity_percentage, MIN_HUM_DEHUMIDIFIER_P, MAX_HUM_DEHUMIDIFIER_P
+            ),
+        )

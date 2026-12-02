@@ -95,6 +95,19 @@ Answering a column is no proof that the unit uses it. One unit answers all three
 - A unit without a UV lamp can leave the column out: the dev unit (`U-CS532Z(LT)V3.75`) does. The first poll then drops it, and no switch is created.
 - The reporter of issue 585 saw a delay of 10 to 20 s before the unit showed the change, but only with a separate test script that bound again for every command. Through the integration the change was not tested yet.
 
+## Dehumidifiers
+
+Some dehumidifiers (seen: Toyotomi Reiko, issue 389) use the same protocol. They answer `Pow`, `WdSpd`, `DwatSen` and the AC columns `Dmod` and `Dwet`, but with other meanings.
+
+- A standalone unit that reports a `Dmod` value of `DehumidifierMode` and answers `DwatFul` (water tank full, `SENSOR_WATER_TANK_FULL`) is a dehumidifier. `DwatFul` alone is not enough, because some units answer every column with 0. A `Dmod` value that is also a `HumidityControlMode` does not count: 2 is smart dry on an AC, so auto detect never takes an AC for a dehumidifier. A dehumidifier in mode 2 needs the `device_type` option. `GreeDevice._detect_dehumidifier()` decides after the first poll, because the info request cannot tell.
+- `DwatFul` is not in `POLLED_PROPS`. Some AC firmwares ignore a whole status request that holds a column they do not know, and the unit then cannot bind. So `_probe_water_tank()` asks for `DwatFul` once, on its own, only for a unit that may be a dehumidifier: one with a `Dmod` of 5 or 9, or one the user set to `dehumidifier`. If the unit answers, `DeviceState.add()` puts it in the poll.
+- Not every dehumidifier answers `DwatFul` (seen: `U-WB05RT13V1.45`, `ModelType` 65536, which answers almost every AC column instead). So the device option `device_type` can set `dehumidifier` or `ac_unit` by hand. `ac_unit` skips the detection and the probe. A sub-unit ignores it.
+- `Dmod` is the mode: 2 dehumidify, 5 dry, 9 purify (`DehumidifierMode`). Another value reads as no mode.
+- `Dwet` is the target humidity, the same formula as on an AC: `(% - 15) / 5`. 3 is 30 % and 13 is 80 %.
+- `WdSpd` uses 0 auto, 1 low, 3 medium and 5 high.
+- `Mod` is 0 and the Gree app ignores it.
+- On a dehumidifier `feature_humidity_control` always reads as disabled, so the AC humidity control is never sent.
+
 ## Discovery and network
 
 - Local discovery is a plain text `{"t": "scan"}` UDP broadcast. The device answers with a `dev` pack encrypted with the generic key.
