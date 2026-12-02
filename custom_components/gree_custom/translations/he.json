@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "מדחס פועל"
+            },
+            "water_tank_full": {
+                "name": "מיכל המים מלא"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "ייבוש חכם",
                     "continuous_dry": "ייבוש רציף"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "מהירות מאוורר",
+                "state": {
+                    "auto": "אוטומטי",
+                    "low": "נמוכה",
+                    "medium": "בינונית",
+                    "high": "גבוהה"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "זמזם"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "הסרת לחות",
+                            "dry": "ייבוש",
+                            "purify": "טיהור"
+                        }
+                    }
+                }
             }
         }
     },

@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "Kompresör Çalışıyor"
+            },
+            "water_tank_full": {
+                "name": "Su haznesi dolu"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "Akıllı Nem Alma",
                     "continuous_dry": "Sürekli Nem Alma"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "Fan hızı",
+                "state": {
+                    "auto": "Otomatik",
+                    "low": "Düşük",
+                    "medium": "Orta",
+                    "high": "Yüksek"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "Bip Sesi (Uyarı Sesi)"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "Nem alma",
+                            "dry": "Kurutma",
+                            "purify": "Arındırma"
+                        }
+                    }
+                }
             }
         }
     },

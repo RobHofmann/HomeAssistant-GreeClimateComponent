@@ -139,7 +139,7 @@ async def async_setup_entry(
     for coordinator in entry.runtime_data.values():
         # A zone has no mode of its own. Its switch and target temperature
         # come from the switch and number platforms.
-        if coordinator.device.device_type is DeviceType.ZONE:
+        if coordinator.device.device_type in (DeviceType.ZONE, DeviceType.DEHUMIDIFIER):
             continue
 
         options: dict[str, Any] = coordinator.device_config.get(CONF_DEVICE_OPTIONS, {})

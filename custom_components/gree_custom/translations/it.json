@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "Compressore in funzione"
+            },
+            "water_tank_full": {
+                "name": "Serbatoio acqua pieno"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "Deumidificazione smart",
                     "continuous_dry": "Deumidificazione continua"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "Velocità ventola",
+                "state": {
+                    "auto": "Auto",
+                    "low": "Bassa",
+                    "medium": "Media",
+                    "high": "Alta"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "Cicalino"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "Deumidifica",
+                            "dry": "Asciugatura",
+                            "purify": "Purifica"
+                        }
+                    }
+                }
             }
         }
     },

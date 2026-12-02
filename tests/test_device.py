@@ -18,6 +18,8 @@ from typing import Any
 from aiogree import device_api_client, transport_mqtt
 from aiogree.api import (
     AuxiliaryHeatMode,
+    DehumidifierMode,
+    DeviceType,
     FanSpeed,
     GreeProp,
     HorizontalSwingMode,
@@ -1399,3 +1401,97 @@ def test_auxiliary_heat_is_asked_only_once_in_a_full_sweep() -> None:
     """AssHt moved from the unknown props to the polled props, not into both."""
     assert GreeProp.FEAT_AUXILIARY_HEAT.value == "AssHt"
     assert "AssHt" not in {prop.value for prop in OtherProps}
+
+
+#
+# Dehumidifier
+#
+
+
+DEHUMIDIFIER_VALUES: dict[str, Any] = {
+    GreeProp.POWER.value: 1,
+    GreeProp.OP_MODE.value: 0,
+    GreeProp.FAN_SPEED.value: FanSpeed.medium.value,
+    GreeProp.SENSOR_HUMIDITY_1.value: 62,
+    GreeProp.FEATURE_HUMIDITY_CONTROL.value: DehumidifierMode.dehumidify.value,
+    GreeProp.FEATURE_HUMIDITY_TARGET.value: 10,
+    GreeProp.SENSOR_WATER_TANK_FULL.value: 0,
+}
+
+
+@pytest.fixture
+async def dehumidifier() -> AsyncIterator[FakeGreeDevice]:
+    """Start a fake dehumidifier."""
+    fake = FakeGreeDevice()
+    fake.values.update(DEHUMIDIFIER_VALUES)
+    await fake.start()
+    try:
+        yield fake
+    finally:
+        fake.close()
+
+
+async def test_a_unit_with_a_water_tank_is_a_dehumidifier(
+    dehumidifier: FakeGreeDevice,
+) -> None:
+    """DwatFul marks the unit as a dehumidifier and its columns read as such."""
+    device, transport = await bind(dehumidifier)
+
+    try:
+        assert device.device_type is DeviceType.DEHUMIDIFIER
+        assert device.dehumidifier_mode is DehumidifierMode.dehumidify
+        assert device.target_humidity == 65
+        assert device.humidity == 62
+        assert device.water_tank_full is False
+        assert device.feature_humidity_control is HumidityControlMode.disabled
+    finally:
+        await transport.disconnect()
+
+
+async def test_an_ac_unit_is_not_a_dehumidifier(bound: GreeDevice) -> None:
+    """A unit that answers DwatFul but has an AC humidity control mode stays an AC unit."""
+    assert bound.supports_property(GreeProp.SENSOR_WATER_TANK_FULL)
+    assert bound.device_type is DeviceType.AC_UNIT
+
+
+async def test_the_dehumidifier_sends_mode_and_target_humidity(
+    dehumidifier: FakeGreeDevice,
+) -> None:
+    """Mode and target go out as Dmod and Dwet, with the target clamped."""
+    device, transport = await bind(dehumidifier)
+
+    try:
+        device.set_dehumidifier_mode(DehumidifierMode.purify)
+        device.set_target_humidity(45)
+        await device.push_device_status()
+
+        assert dehumidifier.values[GreeProp.FEATURE_HUMIDITY_CONTROL.value] == 9
+        assert dehumidifier.values[GreeProp.FEATURE_HUMIDITY_TARGET.value] == 6
+        assert device.dehumidifier_mode is DehumidifierMode.purify
+        assert device.target_humidity == 45
+
+        device.set_target_humidity(95)
+        await device.push_device_status()
+
+        assert device.target_humidity == 80
+    finally:
+        await transport.disconnect()
+
+
+async def test_an_unknown_dehumidifier_mode_reads_as_no_mode(
+    dehumidifier: FakeGreeDevice,
+) -> None:
+    """A model with other mode values shows no mode instead of failing."""
+    dehumidifier.values[GreeProp.FEATURE_HUMIDITY_CONTROL.value] = 7
+    device, transport = await bind(dehumidifier)
+
+    try:
+        assert device.dehumidifier_mode is None
+    finally:
+        await transport.disconnect()
+
+
+def test_the_water_tank_is_asked_only_once_in_a_full_sweep() -> None:
+    """DwatFul moved from the unknown props to the polled props, not into both."""
+    assert GreeProp.SENSOR_WATER_TANK_FULL.value == "DwatFul"
+    assert "DwatFul" not in {prop.value for prop in OtherProps}

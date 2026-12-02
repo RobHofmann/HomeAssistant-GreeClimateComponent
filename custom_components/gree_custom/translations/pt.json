@@ -180,6 +180,9 @@
             },
             "compressor_running": {
                 "name": "Compressor em Funcionamento"
+            },
+            "water_tank_full": {
+                "name": "Depósito de água cheio"
             }
         },
         "climate": {
@@ -258,6 +261,15 @@
             },
             "temperature_units": {
                 "name": "Unidades de Temperatura"
+            },
+            "dehumidifier_fan_speed": {
+                "name": "Velocidade da ventoinha",
+                "state": {
+                    "auto": "Auto",
+                    "low": "Baixa",
+                    "medium": "Média",
+                    "high": "Alta"
+                }
             }
         },
         "sensor": {
@@ -322,6 +334,19 @@
             },
             "xfan": {
                 "name": "X-Fan"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "Desumidificar",
+                            "dry": "Secar",
+                            "purify": "Purificar"
+                        }
+                    }
+                }
             }
         }
     },

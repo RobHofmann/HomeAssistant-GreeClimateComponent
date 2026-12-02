@@ -65,6 +65,18 @@ A zone controller is controlled locally. Add it with local discovery, or with bo
 
 The wall panel remembers the target temperature of every zone for each mode, and sets them again when you change the mode on the panel. A mode change from Home Assistant does the same: the integration learns the values of each mode from what the zones report, and sends them when you change the mode of the AC unit. A mode the integration has not seen yet keeps the values the zones have. It covers every zone, as the panel does. To turn it off, turn off **Remember Target Temperature per Mode** in the options of the AC unit.
 
+## Dehumidifier
+
+A unit that reports a water tank and a dehumidifier mode is a dehumidifier. It gets a dehumidifier entity instead of the climate entity, and the climate options are not in its options form.
+
+| Entity | What it does |
+|---|---|
+| Dehumidifier | On and off, the target humidity from 30 to 80 % in steps of 5, and the mode: Dehumidify, Dry or Purify. The current humidity comes from the unit. |
+| Fan Speed | A select with Auto, Low, Medium and High. |
+| Water Tank Full | A binary sensor that is on when the tank is full. |
+
+The Indoor Humidity and Indoor Temperature sensors and the switches, such as Display Light and Health, work as on an AC unit.
+
 ## Sensors
 
 Created when the unit has the sensor. Some are disabled by default: enable them on the device page.

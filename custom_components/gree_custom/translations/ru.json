@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "Работа компрессора"
+            },
+            "water_tank_full": {
+                "name": "Бак для воды полон"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "Умное осушение",
                     "continuous_dry": "Непрерывное осушение"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "Скорость вентилятора",
+                "state": {
+                    "auto": "Авто",
+                    "low": "Низкая",
+                    "medium": "Средняя",
+                    "high": "Высокая"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "Зуммер"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "Осушение",
+                            "dry": "Сушка",
+                            "purify": "Очистка"
+                        }
+                    }
+                }
             }
         }
     },

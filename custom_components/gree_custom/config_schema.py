@@ -95,6 +95,7 @@ from .const import (
     DEFAULT_SWING_MODES,
     DOMAIN,
     ENCRYPTION_VERSION_AUTO,
+    GATTR_FEAT_HUMIDITY,
     GATTR_FEAT_QUIET_MODE,
     GATTR_FEAT_TURBO,
     MIN_SCAN_INTERVAL,
@@ -668,8 +669,10 @@ def setup_device_options_schema(  # noqa: C901
 
     # A zone has no climate entity, so the climate options mean nothing there.
     is_zone = device.device_type is DeviceType.ZONE
+    is_dehumidifier = device.device_type is DeviceType.DEHUMIDIFIER
+    has_climate = not is_zone and not is_dehumidifier
 
-    if device.supports_property(GreeProp.OP_MODE) and not is_zone:
+    if device.supports_property(GreeProp.OP_MODE) and has_climate:
         schema.update(
             {
                 probatio.Optional(
@@ -692,7 +695,7 @@ def setup_device_options_schema(  # noqa: C901
     }
     valid_fan_modes: list[str] = []
     for prop, modes in fan_mapping.items():
-        if device.supports_property(prop) and not is_zone:
+        if device.supports_property(prop) and has_climate:
             valid_fan_modes.extend(modes)
 
     if valid_fan_modes:
@@ -711,7 +714,7 @@ def setup_device_options_schema(  # noqa: C901
             }
         )
 
-    if device.supports_property(GreeProp.SWING_VERTICAL):
+    if device.supports_property(GreeProp.SWING_VERTICAL) and not is_dehumidifier:
         schema.update(
             {
                 probatio.Optional(
@@ -727,7 +730,7 @@ def setup_device_options_schema(  # noqa: C901
             }
         )
 
-    if device.supports_property(GreeProp.SWING_HORIZONTAL):
+    if device.supports_property(GreeProp.SWING_HORIZONTAL) and not is_dehumidifier:
         schema.update(
             {
                 probatio.Optional(
@@ -748,6 +751,8 @@ def setup_device_options_schema(  # noqa: C901
     valid_features = []
     for feat, props in ATTR_FEATURES_TO_PROP_MAP.items():
         if feat in ZONE_ONLY_FEATURES and not is_zone:
+            continue
+        if feat == GATTR_FEAT_HUMIDITY and is_dehumidifier:
             continue
         if all(device.supports_property(p) for p in props):
             valid_features.append(feat)

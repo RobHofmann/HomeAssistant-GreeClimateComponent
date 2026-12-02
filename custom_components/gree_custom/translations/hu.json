@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "Kompresszor működik"
+            },
+            "water_tank_full": {
+                "name": "Víztartály tele"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "Intelligens szárítás",
                     "continuous_dry": "Folyamatos szárítás"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "Ventilátor sebesség",
+                "state": {
+                    "auto": "Automatikus",
+                    "low": "Alacsony",
+                    "medium": "Közepes",
+                    "high": "Magas"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "Csipogó"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "Párátlanítás",
+                            "dry": "Szárítás",
+                            "purify": "Tisztítás"
+                        }
+                    }
+                }
             }
         }
     },

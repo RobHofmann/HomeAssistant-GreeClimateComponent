@@ -54,6 +54,14 @@
       },
       "auxiliary_heat": {
         "default": "mdi:heating-coil"
+      },
+      "dehumidifier_fan_speed": {
+        "default": "mdi:fan"
+      }
+    },
+    "binary_sensor": {
+      "water_tank_full": {
+        "default": "mdi:cup-water"
       }
     },
     "number": {

@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "Compresseur en marche"
+            },
+            "water_tank_full": {
+                "name": "Réservoir d'eau plein"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "Déshumidification intelligente",
                     "continuous_dry": "Déshumidification continue"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "Vitesse du ventilateur",
+                "state": {
+                    "auto": "Auto",
+                    "low": "Basse",
+                    "medium": "Moyenne",
+                    "high": "Haute"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "Buzzer"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "Déshumidifier",
+                            "dry": "Séchage",
+                            "purify": "Purifier"
+                        }
+                    }
+                }
             }
         }
     },

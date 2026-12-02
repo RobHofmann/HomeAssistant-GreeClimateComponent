@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "Compressor actief"
+            },
+            "water_tank_full": {
+                "name": "Watertank vol"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "Slim drogen",
                     "continuous_dry": "Continu drogen"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "Ventilatorsnelheid",
+                "state": {
+                    "auto": "Auto",
+                    "low": "Laag",
+                    "medium": "Middel",
+                    "high": "Hoog"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "Pieptoon"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "Ontvochtigen",
+                            "dry": "Drogen",
+                            "purify": "Zuiveren"
+                        }
+                    }
+                }
             }
         }
     },

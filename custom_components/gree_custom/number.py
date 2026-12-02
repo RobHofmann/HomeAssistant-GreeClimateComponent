@@ -70,6 +70,7 @@ NUMBER_TYPES: list[GreeNumberDescription] = [
         mode=NumberMode.AUTO,
         native_step=5,
         native_unit_of_measurement=PERCENTAGE,
+        device_filter=lambda device: device.device_type is not DeviceType.DEHUMIDIFIER,
         value_func=lambda device: device.feature_humidity_control_target,
         set_func=lambda device, value: device.set_feature_humidity_control_target(
             int(value)

@@ -98,6 +98,7 @@ ISSUE_YAML_IMPORT_FAILED = "yaml_import_failed"
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.CLIMATE,
+    Platform.HUMIDIFIER,
     Platform.NUMBER,
     Platform.SELECT,
     Platform.SENSOR,

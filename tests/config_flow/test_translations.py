@@ -15,7 +15,10 @@ import re
 import pytest
 
 from custom_components.gree_custom import binary_sensor, sensor
-from custom_components.gree_custom.aiogree.api import AuxiliaryHeatMode
+from custom_components.gree_custom.aiogree.api import (
+    AuxiliaryHeatMode,
+    DehumidifierMode,
+)
 
 COMPONENT = Path(__file__).parents[2] / "custom_components" / "gree_custom"
 LANGUAGES = tuple(
@@ -100,6 +103,16 @@ def test_the_auxiliary_heat_select_has_a_text_for_every_mode(language: str) -> N
     select = texts["entity"]["select"]["auxiliary_heat"]
     assert select["name"]
     assert sorted(select["state"]) == sorted(m.name for m in AuxiliaryHeatMode)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_dehumidifier_has_a_text_for_every_mode(language: str) -> None:
+    """Every mode of the dehumidifier entity has a text."""
+    modes = translations(language)["entity"]["humidifier"]["dehumidifier"][
+        "state_attributes"
+    ]["mode"]["state"]
+
+    assert sorted(modes) == sorted(m.name for m in DehumidifierMode)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

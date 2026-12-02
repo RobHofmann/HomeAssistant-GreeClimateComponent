@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "Praca sprężarki"
+            },
+            "water_tank_full": {
+                "name": "Zbiornik wody pełny"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "Osuszanie inteligentne",
                     "continuous_dry": "Osuszanie ciągłe"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "Prędkość wentylatora",
+                "state": {
+                    "auto": "Auto",
+                    "low": "Niska",
+                    "medium": "Średnia",
+                    "high": "Wysoka"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "Sygnał dźwiękowy"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "Osuszanie",
+                            "dry": "Suszenie",
+                            "purify": "Oczyszczanie"
+                        }
+                    }
+                }
             }
         }
     },

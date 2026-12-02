@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "Compresor în funcțiune"
+            },
+            "water_tank_full": {
+                "name": "Rezervor de apă plin"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "Uscare inteligentă",
                     "continuous_dry": "Uscare continuă"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "Viteza ventilatorului",
+                "state": {
+                    "auto": "Auto",
+                    "low": "Mică",
+                    "medium": "Medie",
+                    "high": "Mare"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "Semnal sonor"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "Dezumidificare",
+                            "dry": "Uscare",
+                            "purify": "Purificare"
+                        }
+                    }
+                }
             }
         }
     },

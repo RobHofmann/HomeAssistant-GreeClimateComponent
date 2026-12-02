@@ -287,6 +287,9 @@
             },
             "compressor_running": {
                 "name": "压缩机运行"
+            },
+            "water_tank_full": {
+                "name": "水箱已满"
             }
         },
         "climate": {
@@ -365,6 +368,15 @@
                     "smart_dry": "智能除湿",
                     "continuous_dry": "连续除湿"
                 }
+            },
+            "dehumidifier_fan_speed": {
+                "name": "风速",
+                "state": {
+                    "auto": "自动",
+                    "low": "低",
+                    "medium": "中",
+                    "high": "高"
+                }
             }
         },
         "switch": {
@@ -406,6 +418,19 @@
             },
             "beeper": {
                 "name": "蜂鸣器"
+            }
+        },
+        "humidifier": {
+            "dehumidifier": {
+                "state_attributes": {
+                    "mode": {
+                        "state": {
+                            "dehumidify": "除湿",
+                            "dry": "干衣",
+                            "purify": "净化"
+                        }
+                    }
+                }
             }
         }
     },

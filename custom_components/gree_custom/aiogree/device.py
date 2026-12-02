@@ -18,6 +18,7 @@ from .api import (
     ZONE_CONTROLLER_NAME_PREFIX,
     ZONE_CONTROLLER_TYPES,
     AuxiliaryHeatMode,
+    DehumidifierMode,
     DeviceType,
     EncryptionVersion,
     FanSpeed,
@@ -36,8 +37,10 @@ from .cloud_api import FirmwareInfoResponse, GreeRegion, gree_get_latest_firmwar
 from .const import (
     DEFAULT_DEVICE_USERID,
     MAX_HUM_COOL_P,
+    MAX_HUM_DEHUMIDIFIER_P,
     MAX_HUM_DRY_P,
     MIN_HUM_COOL_P,
+    MIN_HUM_DEHUMIDIFIER_P,
     MIN_HUM_DRY_P,
 )
 from .device_api_client import DeviceApiClient
@@ -242,6 +245,7 @@ class GreeDevice:
                 self._detect_device_type()
                 await self.fetch_device_status(first_fetch=True)
                 self._remove_unsupported_props()
+                self._detect_dehumidifier()
                 return
 
         raise error
@@ -280,6 +284,16 @@ class GreeDevice:
             self._device_type = DeviceType.ZONE
 
         _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
+
+    def _detect_dehumidifier(self) -> None:
+        """Mark a standalone unit with a water tank and a dehumidifier mode as a dehumidifier."""
+        if (
+            self._device_type is DeviceType.AC_UNIT
+            and self._state.supports(GreeProp.SENSOR_WATER_TANK_FULL)
+            and self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL) in DehumidifierMode
+        ):
+            self._device_type = DeviceType.DEHUMIDIFIER
+            _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
 
     async def unbind_device(self) -> None:
         """Properly disconnect the device from transport."""
@@ -1458,7 +1472,11 @@ class GreeDevice:
         # read every target_dry device as disabled.
         raw_value = self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL)
 
-        if raw_value is None:
+        if (
+            raw_value is None
+            or raw_value not in HumidityControlMode
+            or self._device_type is DeviceType.DEHUMIDIFIER
+        ):
             return HumidityControlMode.disabled
 
         return HumidityControlMode(raw_value)
@@ -1552,3 +1570,41 @@ class GreeDevice:
             )
 
         self._state.set(GreeProp.FEATURE_HUMIDITY_TARGET, target)
+
+    @property
+    def water_tank_full(self) -> bool:
+        """Return True if the water tank of a dehumidifier is full."""
+        return self._state.get_bool(GreeProp.SENSOR_WATER_TANK_FULL)
+
+    @property
+    def dehumidifier_mode(self) -> DehumidifierMode | None:
+        """Return the dehumidifier mode, or None for an unknown value."""
+        raw_value = self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL)
+
+        if raw_value is None or raw_value not in DehumidifierMode:
+            return None
+
+        return DehumidifierMode(raw_value)
+
+    def set_dehumidifier_mode(self, mode: DehumidifierMode) -> None:
+        """Set the dehumidifier mode."""
+        self._state.set(GreeProp.FEATURE_HUMIDITY_CONTROL, mode.value)
+
+    @property
+    def target_humidity(self) -> int | None:
+        """Return the target humidity percentage of a dehumidifier."""
+        raw_value = self._state.get(GreeProp.FEATURE_HUMIDITY_TARGET)
+
+        if raw_value is None:
+            return None
+
+        return gree_get_target_humidity_p(raw_value)
+
+    def set_target_humidity(self, humidity_percentage: int) -> None:
+        """Set the target humidity percentage of a dehumidifier (multiples of 5)."""
+        self._state.set(
+            GreeProp.FEATURE_HUMIDITY_TARGET,
+            gree_get_target_humidity_prop_from_p(
+                humidity_percentage, MIN_HUM_DEHUMIDIFIER_P, MAX_HUM_DEHUMIDIFIER_P
+            ),
+        )
