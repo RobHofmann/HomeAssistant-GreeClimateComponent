@@ -42,7 +42,7 @@ Home Assistant ships a `gree` integration that works on the local network only. 
 
 Since Home Assistant 2026.11, HACS is built in as the Marketplace. Click the button, or search for **Gree** in the Marketplace.
 
-Coming from 4.x? An update in place is not possible. See [Coming from a 4.x release](docs/installation.md#coming-from-a-4x-release) first.
+Coming from 4.x? Do not click **Update** on the 4.x download. See [Coming from a 4.x release](docs/installation.md#coming-from-a-4x-release) first: you can keep your entity IDs.
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=RobHofmann&repository=HomeAssistant-GreeClimateComponent&category=integration)
 
