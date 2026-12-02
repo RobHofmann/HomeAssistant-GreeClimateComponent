@@ -43,7 +43,14 @@ from .aiogree.api import (
     OperationMode,
     VerticalSwingMode,
 )
-from .aiogree.const import MAX_TEMP_C, MAX_TEMP_F, MIN_TEMP_C, MIN_TEMP_F
+from .aiogree.const import (
+    MAX_TEMP_C,
+    MAX_TEMP_F,
+    MIN_TEMP_C,
+    MIN_TEMP_F,
+    SMART_HEAT_TEMP_C,
+    SMART_HEAT_TEMP_F,
+)
 from .aiogree.errors import GreeError, GreeTurboUnavailable
 from .const import (
     ATTR_EXTERNAL_HUMIDITY_SENSOR,
@@ -454,8 +461,14 @@ class GreeClimate(GreeEntity, ClimateEntity, RestoreEntity):  # pyright: ignore[
                 last_unit,
                 self._attr_native_temperature_unit,
             )
+            normal_min_temp = (
+                MIN_TEMP_C
+                if self._attr_native_temperature_unit == UnitOfTemperature.CELSIUS
+                else MIN_TEMP_F
+            )
             if (
                 self._attr_supported_features & ClimateEntityFeature.TARGET_TEMPERATURE
+                and last_target_temperature >= normal_min_temp
                 and last_target_temperature != self._attr_native_target_temperature
             ):
                 try:
@@ -639,12 +652,7 @@ class GreeClimate(GreeEntity, ClimateEntity, RestoreEntity):  # pyright: ignore[
                 if self._attr_native_temperature_unit == UnitOfTemperature.CELSIUS
                 else MAX_TEMP_F
             )
-
-            self._attr_min_temp = (
-                MIN_TEMP_C
-                if self._attr_native_temperature_unit == UnitOfTemperature.CELSIUS
-                else MIN_TEMP_F
-            )
+            self._attr_min_temp = self.get_min_temp()
 
         if self.hass:
             self.async_write_ha_state()
@@ -995,10 +1003,35 @@ class GreeClimate(GreeEntity, ClimateEntity, RestoreEntity):  # pyright: ignore[
 
         return None
 
+    def _is_smart_heat_active(self) -> bool:
+        """Return True when Smart Heat 8°C is active on the device."""
+        return (
+            self.device.operation_mode is OperationMode.heat
+            and self.device.feature_smart_heat
+        )
+
+    def get_min_temp(self) -> float:
+        """Return the minimum target temperature in the device unit."""
+        is_celsius = self.get_temp_units() == UnitOfTemperature.CELSIUS
+        if self._is_smart_heat_active():
+            return SMART_HEAT_TEMP_C if is_celsius else SMART_HEAT_TEMP_F
+        return MIN_TEMP_C if is_celsius else MIN_TEMP_F
+
     def get_current_target_temp(self) -> float | None:
         """Return the current target temperature set on the device."""
         # Device already return in the temperature_units
-        return self.device.target_temperature
+        target_temp = self.device.target_temperature
+        if target_temp is None:
+            return None
+
+        if self._is_smart_heat_active():
+            return float(
+                SMART_HEAT_TEMP_C
+                if self.get_temp_units() == UnitOfTemperature.CELSIUS
+                else SMART_HEAT_TEMP_F
+            )
+
+        return target_temp
 
     @override
     async def async_set_temperature(self, **kwargs: Any) -> None:

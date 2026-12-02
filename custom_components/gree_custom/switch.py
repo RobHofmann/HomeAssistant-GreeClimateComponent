@@ -288,6 +288,7 @@ class GreeSwitch(GreeEntity, SwitchEntity, RestoreEntity):  # pyright: ignore[re
 
                         if self.entity_description.updates_device:
                             await self.coordinator.push_device_status()
+                            self.coordinator.async_update_listeners()
 
                         self._attr_is_on = value
                     except Exception as err:  # noqa: BLE001
