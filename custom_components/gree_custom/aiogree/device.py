@@ -253,7 +253,9 @@ class GreeDevice:
     def _process_new_state(self, status: dict[str, str]) -> None:
         """Take a polled or pushed status, and note a frequency above 0."""
         self._state.process_new_state(status)
-        if (self._state.get(GreeProp.SENSOR_COMPRESSOR_FREQUENCY) or 0) > 0:
+        # compressor_frequency is None when the unit does not send the column,
+        # so a unit without it does not log a missing value on every poll.
+        if (self.compressor_frequency or 0) > 0:
             self._compressor_frequency_seen = True
 
     def _detect_device_type(self) -> None:

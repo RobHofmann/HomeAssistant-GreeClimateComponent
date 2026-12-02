@@ -412,6 +412,25 @@ async def test_a_unit_without_compressor_columns_has_no_compressor_data(
         await transport.disconnect()
 
 
+async def test_a_unit_without_compressor_columns_logs_nothing_about_them(
+    unit: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """A poll does not look for a frequency that the unit does not send.
+
+    Before, every poll logged that CompressorFqy was not found (5.0.3).
+    """
+    unit.unsupported_props = {prop.value for prop in COMPRESSOR_PROPS}
+    device, transport = await bind(unit)
+
+    try:
+        gree_logs.records.clear()
+        await device.fetch_device_status()
+        await device.fetch_device_status()
+        assert not [line for line in gree_logs.messages() if "CompressorFqy" in line]
+    finally:
+        await transport.disconnect()
+
+
 async def test_compressor_temperatures_that_answer_zero_are_dropped(
     bound: GreeDevice,
 ) -> None:
