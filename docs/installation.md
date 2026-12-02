@@ -41,7 +41,7 @@ To set up the Wi-Fi without an app, see the guide in [gree-hvac-mqtt-bridge](htt
 
 Releases 4.x used the domain `gree`. This version uses the domain `gree_custom`, because Home Assistant ships its own `gree` integration and the two cannot share a name.
 
-**Do not click Update on the 4.x download.** The Marketplace does not update a download to a release with another domain. It refuses with the message `RobHofmann/HomeAssistant-GreeClimateComponent changed its domain from gree to gree_custom, uninstall it and install it again.`
+**Do not click Update on the 4.x download.** The Marketplace does not update a download to a release with another domain. It refuses with a message that the repository changed its domain from `gree` to `gree_custom`.
 
 There are two ways to come over:
 
@@ -54,7 +54,7 @@ After either way, read [What changes](#what-changes).
 
 This works when 4.x came from the Marketplace, and when you installed 4.x by hand. Make a full backup of Home Assistant first.
 
-1. Download the source code zip of the latest release from the [releases page](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/releases). Do not use the code of the `master` branch.
+1. Download the source code zip of the latest 5.x release from the [releases page](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/releases). The page also lists 4.0.x releases, so check the number. The zip must contain the folder `custom_components/gree_custom`. Do not use the code of the `master` branch.
 2. Copy its folder `custom_components/gree_custom` next to the 4.x folder `custom_components/gree`, and restart Home Assistant. The devices move at that start. If you came from a 4.x release older than the last one, nothing happens yet. Then go to **Settings** > **Devices & Services** > **Add Integration**, pick **Gree A/C**, and the move starts.
 3. A repair issue asks you to delete the folder `custom_components/gree`. Delete it and restart. The old 4.x entries stay, disabled. A second repair issue, **Remove the old Gree 4.x config entries**, lets you remove them.
 4. If you used a `gree:` block in `configuration.yaml`, it keeps working for now. A repair issue shows the `gree_custom:` block that replaces it. See [Legacy gree: block](configuration.md#legacy-gree-block).
