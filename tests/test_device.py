@@ -1107,6 +1107,117 @@ async def test_target_dry_reads_back_as_target_dry(bound: GreeDevice) -> None:
     assert bound.feature_humidity_control is HumidityControlMode.target_dry
 
 
+async def test_the_same_humidity_mode_again_keeps_the_target(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """Restore Entities sends the mode at each start. That must not reset Dwet."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    bound.set_feature_humidity_control_target(60)
+    await bound.push_device_status()
+    unit.reset_record()
+
+    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    await bound.push_device_status()
+
+    assert [pack for pack in unit.packs if pack.get("t") == "cmd"] == []
+    assert bound.feature_humidity_control_target == 60
+    assert unit.values[GreeProp.FEATURE_HUMIDITY_TARGET.value] == 9
+
+
+def report_humidity_control(
+    unit: FakeGreeDevice, mode: OperationMode, humidity: HumidityControlMode, dwet: int
+) -> None:
+    """Make the fake unit report a mode, a humidity mode and a raw Dwet."""
+    unit.values[GreeProp.OP_MODE.value] = mode.value
+    unit.values[GreeProp.FEATURE_HUMIDITY_CONTROL.value] = humidity.value
+    unit.values[GreeProp.FEATURE_HUMIDITY_TARGET.value] = dwet
+
+
+def target_dry_again(device: GreeDevice, mode: OperationMode) -> int:
+    """Leave the mode and come back, then turn target dry on. Return the target.
+
+    A mode change turns Humidity Control off, as the unit forgets the target.
+    """
+    other = OperationMode.dry if mode is OperationMode.cool else OperationMode.cool
+    device.set_operation_mode(other)
+    device.set_operation_mode(mode)
+    device.set_feature_humidity_control(HumidityControlMode.target_dry)
+    return device.feature_humidity_control_target
+
+
+async def test_a_humidity_target_is_learned_from_a_read(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """A target set with the remote comes back after a mode change."""
+    report_humidity_control(unit, OperationMode.cool, HumidityControlMode.target_dry, 9)
+    await bound.fetch_device_status()
+
+    assert target_dry_again(bound, OperationMode.cool) == 60
+
+
+async def test_a_humidity_target_that_was_set_is_recalled(bound: GreeDevice) -> None:
+    """Target dry starts at the last target of the mode, not at the lowest."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    bound.set_feature_humidity_control_target(60)
+
+    bound.set_operation_mode(OperationMode.heat)
+
+    assert target_dry_again(bound, OperationMode.cool) == 60
+
+
+async def test_each_mode_keeps_its_own_humidity_target(bound: GreeDevice) -> None:
+    """Cool and Dry have different ranges, so each keeps its own target."""
+    bound.set_operation_mode(OperationMode.cool)
+    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    bound.set_feature_humidity_control_target(60)
+
+    assert target_dry_again(bound, OperationMode.dry) == 30
+    bound.set_feature_humidity_control_target(50)
+
+    assert target_dry_again(bound, OperationMode.cool) == 60
+    assert target_dry_again(bound, OperationMode.dry) == 50
+
+
+async def test_a_remembered_humidity_target_is_kept_in_range(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """Dry allows 30 to 70 percent, so a reported 80 comes back as 70."""
+    report_humidity_control(unit, OperationMode.dry, HumidityControlMode.target_dry, 13)
+    await bound.fetch_device_status()
+
+    assert target_dry_again(bound, OperationMode.dry) == 70
+
+
+async def test_no_humidity_target_is_learned_while_values_are_held(
+    unit: FakeGreeDevice, bound_sub_unit: GreeDevice
+) -> None:
+    """A read that may mix old and new values is not trusted."""
+    bound = bound_sub_unit
+    unit.apply_commands = False
+    bound.set_power_mode(False)
+    await bound.push_device_status()
+    report_humidity_control(unit, OperationMode.cool, HumidityControlMode.target_dry, 9)
+
+    await bound.fetch_device_status()
+
+    assert bound.has_held_values
+    assert target_dry_again(bound, OperationMode.cool) == 40
+
+
+async def test_no_humidity_target_is_learned_in_smart_dry(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """Smart dry reports a Dwet of its own, which is not a target of the user."""
+    report_humidity_control(unit, OperationMode.cool, HumidityControlMode.smart_dry, 9)
+    await bound.fetch_device_status()
+
+    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+
+    assert bound.feature_humidity_control_target == 40
+
+
 #
 # Firmware and the paths that need another transport
 #
