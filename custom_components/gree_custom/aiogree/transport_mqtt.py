@@ -25,7 +25,7 @@ MQTT_SERVERS = {
     GreeRegion.IN: "mqtt-in.gree.com",
     GreeRegion.LA: "mqtt-la.gree.com",
     GreeRegion.ME: "mqtt-me.gree.com",
-    GreeRegion.US: "mqtt-us.gree.com",
+    GreeRegion.US: "mqtt-na.gree.com",
     GreeRegion.RU: "mqtt-ru.gree.com",
     GreeRegion.SA: "mqtt-sa.gree.com",
 }
