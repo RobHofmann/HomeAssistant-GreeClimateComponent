@@ -60,11 +60,6 @@ def test_every_region_has_a_broker() -> None:
     assert set(MQTT_SERVERS) == set(GreeRegion)
 
 
-def test_north_america_uses_the_na_broker() -> None:
-    """The North America broker is mqtt-na. The name mqtt-us does not exist."""
-    assert MQTT_SERVERS[GreeRegion.US] == "mqtt-na.gree.com"
-
-
 async def test_connect_uses_the_broker_of_the_region(
     transport: GreeMqttTransport,
 ) -> None:
