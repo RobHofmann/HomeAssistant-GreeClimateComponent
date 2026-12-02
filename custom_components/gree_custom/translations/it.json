@@ -464,7 +464,7 @@
         },
         "compressor_frequency_zero": {
             "title": "Compressore in funzione non funziona su {device}",
-            "description": "{device} è rimasto acceso in Raffreddamento, Riscaldamento o Deumidificazione per {minutes} minuti, ma la frequenza del compressore è rimasta a 0. Probabilmente questo dispositivo non comunica la frequenza del compressore, quindi la funzione Compressore in funzione non può funzionare. Modifica il dispositivo nell'integrazione Gree e deseleziona Compressore in funzione in Funzioni e modalità del dispositivo. Questo messaggio scompare quando il dispositivo comunica una frequenza superiore a 0."
+            "description": "{device} ha raffreddato o riscaldato per {minutes} minuti, con la stanza ad almeno {delta} °C dalla temperatura impostata, ma la frequenza del compressore è rimasta a 0. Probabilmente questo dispositivo non comunica la frequenza del compressore, quindi la funzione Compressore in funzione non può funzionare. Modifica il dispositivo nell'integrazione Gree e deseleziona Compressore in funzione in Funzioni e modalità del dispositivo. Questo messaggio scompare quando il dispositivo comunica una frequenza superiore a 0."
         },
         "legacy_yaml": {
             "title": "Aggiorna la configurazione Gree dalla 4.x",

@@ -14,7 +14,7 @@ from datetime import timedelta
 
 import pytest
 
-from custom_components.gree_custom.aiogree.api import GreeProp
+from custom_components.gree_custom.aiogree.api import GreeProp, OperationMode
 from custom_components.gree_custom.climate import gree_hvac_action
 from custom_components.gree_custom.const import (
     CONF_FEATURES,
@@ -195,17 +195,28 @@ async def test_a_frequency_never_above_zero_does_not_show_idle(
     assert_hvac_action(hass, HVACAction.COOLING)
 
 
+# The fake unit has a room temperature of 21 degrees Celsius.
+@pytest.mark.parametrize(
+    ("mode", "target"),
+    [
+        (OperationMode.cool, 19),
+        (OperationMode.heat, 23),
+    ],
+)
 async def test_a_frequency_that_stays_zero_raises_a_repair_issue(
-    hass: HomeAssistant, gree: GreeEnv
+    hass: HomeAssistant, gree: GreeEnv, mode: OperationMode, target: int
 ) -> None:
-    """Issue 615: on in Cool for the check time, the frequency never above 0.
+    """Issue 615: the compressor should run for the check time, but reads 0.
 
-    The issue asks the user to turn the feature off. It goes away when the
+    The room is 2 degrees from the target, in the direction of the mode. The
+    issue asks the user to turn the feature off. It goes away when the
     frequency goes above 0.
     """
     unit = gree.devices[MAC_A]
     unit.values.update(COMPRESSOR_VALUES)
     unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 0
+    unit.values[GreeProp.OP_MODE.value] = mode.value
+    unit.values[GreeProp.TARGET_TEMPERATURE_1.value] = target
     host = await gree.start_udp(unit)
     entry = await add_entry(hass, ["local"], [MAC_A], [host], options=WITH_FEATURE)
 
@@ -220,20 +231,67 @@ async def test_a_frequency_that_stays_zero_raises_a_repair_issue(
     assert issue.translation_key == ISSUE_COMPRESSOR_FREQUENCY_ZERO
     assert issue.translation_placeholders is not None
     assert issue.translation_placeholders["minutes"] == "60"
+    assert issue.translation_placeholders["delta"] == "2"
 
     unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 40
     await poll(hass, entry)
     assert compressor_issue(hass, entry) is None
 
 
-async def test_a_unit_that_is_off_raises_no_repair_issue(
-    hass: HomeAssistant, gree: GreeEnv
+# The fake unit has a room temperature of 21 degrees Celsius.
+@pytest.mark.parametrize(
+    ("values", "unsupported"),
+    [
+        pytest.param({GreeProp.POWER.value: 0}, set(), id="off"),
+        pytest.param(
+            {GreeProp.OP_MODE.value: OperationMode.dry.value}, set(), id="dry"
+        ),
+        pytest.param(
+            {GreeProp.TARGET_TEMPERATURE_1.value: 20}, set(), id="cool_near_target"
+        ),
+        pytest.param(
+            {
+                GreeProp.OP_MODE.value: OperationMode.heat.value,
+                GreeProp.TARGET_TEMPERATURE_1.value: 22,
+            },
+            set(),
+            id="heat_near_target",
+        ),
+        pytest.param(
+            {
+                GreeProp.OP_MODE.value: OperationMode.heat.value,
+                GreeProp.TARGET_TEMPERATURE_1.value: 16,
+            },
+            set(),
+            id="heat_above_target",
+        ),
+        pytest.param(
+            {GreeProp.TARGET_TEMPERATURE_1.value: 16},
+            {
+                GreeProp.SENSOR_INDOOR_TEMPERATURE_1.value,
+                GreeProp.SENSOR_INDOOR_TEMPERATURE_2.value,
+            },
+            id="no_room_temperature",
+        ),
+    ],
+)
+async def test_the_check_waits_when_the_compressor_may_rest(
+    hass: HomeAssistant,
+    gree: GreeEnv,
+    values: dict[str, int],
+    unsupported: set[str],
 ) -> None:
-    """A unit that is off does not need its compressor, so the check waits."""
+    """The check only counts time in which the compressor cannot rest.
+
+    Off, Dry, a room near the target, a room on the other side of the target,
+    or no room temperature: a working compressor can rest, or the
+    integration cannot tell, so the check does not start.
+    """
     unit = gree.devices[MAC_A]
     unit.values.update(COMPRESSOR_VALUES)
     unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 0
-    unit.values[GreeProp.POWER.value] = 0
+    unit.values.update(values)
+    unit.unsupported_props = unsupported
     host = await gree.start_udp(unit)
     entry = await add_entry(hass, ["local"], [MAC_A], [host], options=WITH_FEATURE)
 

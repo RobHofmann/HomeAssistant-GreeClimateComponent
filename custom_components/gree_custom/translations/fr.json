@@ -464,7 +464,7 @@
         },
         "compressor_frequency_zero": {
             "title": "Compresseur en marche ne fonctionne pas sur {device}",
-            "description": "{device} était allumé en Froid, Chaud ou Déshumidification pendant {minutes} minutes, mais la fréquence du compresseur est restée à 0. Cet appareil ne transmet probablement pas la fréquence de son compresseur, donc la fonction Compresseur en marche ne peut pas fonctionner. Modifiez l'appareil dans l'intégration Gree et décochez Compresseur en marche dans Fonctions et modes de l'appareil. Ce message disparaît quand l'appareil transmet une fréquence supérieure à 0."
+            "description": "{device} a refroidi ou chauffé pendant {minutes} minutes, avec la pièce à au moins {delta} °C de la température cible, mais la fréquence du compresseur est restée à 0. Cet appareil ne transmet probablement pas la fréquence de son compresseur, donc la fonction Compresseur en marche ne peut pas fonctionner. Modifiez l'appareil dans l'intégration Gree et décochez Compresseur en marche dans Fonctions et modes de l'appareil. Ce message disparaît quand l'appareil transmet une fréquence supérieure à 0."
         },
         "legacy_yaml": {
             "title": "Mettez à jour votre configuration Gree 4.x",

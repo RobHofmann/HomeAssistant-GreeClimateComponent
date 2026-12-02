@@ -464,7 +464,7 @@
         },
         "compressor_frequency_zero": {
             "title": "Compresor în funcțiune nu funcționează pe {device}",
-            "description": "{device} a fost pornit în modul Răcire, Încălzire sau Dezumidificare timp de {minutes} minute, dar frecvența compresorului a rămas 0. Probabil acest aparat nu raportează frecvența compresorului, deci funcția Compresor în funcțiune nu poate funcționa. Editați dispozitivul în integrarea Gree și debifați Compresor în funcțiune la Funcții și moduri dispozitiv. Acest mesaj dispare când aparatul raportează o frecvență mai mare de 0."
+            "description": "{device} a răcit sau a încălzit timp de {minutes} minute, cu camera la cel puțin {delta} °C de temperatura dorită, dar frecvența compresorului a rămas 0. Probabil acest aparat nu raportează frecvența compresorului, deci funcția Compresor în funcțiune nu poate funcționa. Editați dispozitivul în integrarea Gree și debifați Compresor în funcțiune la Funcții și moduri dispozitiv. Acest mesaj dispare când aparatul raportează o frecvență mai mare de 0."
         },
         "legacy_yaml": {
             "title": "Actualizează configurația Gree de la 4.x",

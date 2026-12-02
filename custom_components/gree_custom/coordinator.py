@@ -5,13 +5,14 @@ import logging
 from typing import Any, override
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_NAME
+from homeassistant.const import CONF_NAME, UnitOfTemperature
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .aiogree.api import OperationMode
 from .aiogree.device import GreeDevice
@@ -22,6 +23,7 @@ from .const import (
     DEFAULT_SUPPORTED_FEATURES,
     DOMAIN,
     GATTR_COMPRESSOR_RUNNING,
+    UNITS_GREE_TO_HA,
 )
 from .helpers import try_find_new_ip
 from .setpoint_memory import SetpointMemory
@@ -34,11 +36,13 @@ _LOGGER = logging.getLogger(__name__)
 FOLLOW_UP_REFRESH_DELAY = 2.0
 
 # The repair issue for a unit with the feature Compressor Running whose
-# frequency stays 0 (issue 615). The unit must be on in a mode that uses the
-# compressor for this long, without a frequency above 0 since the start.
+# frequency stays 0 (issue 615). The unit must cool or heat for this long,
+# with the room at least COMPRESSOR_CHECK_DELTA_C away from the target, and
+# without a frequency above 0 since the start. Near the target, a working
+# compressor can rest for an hour, so that time does not count.
 ISSUE_COMPRESSOR_FREQUENCY_ZERO = "compressor_frequency_zero"
 COMPRESSOR_CHECK_TIME = timedelta(minutes=60)
-COMPRESSOR_MODES = (OperationMode.cool, OperationMode.heat, OperationMode.dry)
+COMPRESSOR_CHECK_DELTA_C = 2.0
 
 # Home Assistant config entry where the runtime data are Gree coordinators keyed by normalized MAC addresses ("xxxxxxxxxxxx").
 type GreeConfigEntry = ConfigEntry[dict[str, GreeCoordinator]]
@@ -86,8 +90,9 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         self.compressor_feature: bool = GATTR_COMPRESSOR_RUNNING in device_config.get(
             CONF_DEVICE_OPTIONS, {}
         ).get(CONF_FEATURES, DEFAULT_SUPPORTED_FEATURES)
-        # Since when the unit is on in a mode that uses the compressor, while
-        # its frequency was never above 0. None when that is not the case.
+        # Since when the compressor should run, see _compressor_should_run,
+        # while its frequency was never above 0. None when that is not the
+        # case.
         self._compressor_check_since: datetime | None = None
         self._compressor_issue_open: bool = False
 
@@ -191,7 +196,7 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
     def _check_compressor_frequency(self) -> None:
         """Tell the user when the feature Compressor Running looks wrong.
 
-        When the unit is on in Cool, Heat or Dry for COMPRESSOR_CHECK_TIME,
+        When the compressor should run for COMPRESSOR_CHECK_TIME in a row,
         and its frequency was never above 0 since the start, the unit most
         likely does not report it. A repair issue then asks the user to turn
         the feature off. A frequency above 0 removes the issue.
@@ -206,9 +211,7 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
                 ir.async_delete_issue(self.hass, DOMAIN, self._compressor_issue_id)
             return
 
-        if not (
-            self.device.power_mode and self.device.operation_mode in COMPRESSOR_MODES
-        ):
+        if not self._compressor_should_run():
             self._compressor_check_since = None
             return
 
@@ -234,8 +237,37 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
                         CONF_NAME, self.device.mac_address
                     ),
                     "minutes": str(int(COMPRESSOR_CHECK_TIME.total_seconds() // 60)),
+                    "delta": f"{COMPRESSOR_CHECK_DELTA_C:g}",
                 },
             )
+
+    def _compressor_should_run(self) -> bool:
+        """Return True when the compressor of a working unit cannot rest.
+
+        In Cool the room is at least COMPRESSOR_CHECK_DELTA_C above the
+        target, in Heat at least that much below it. Other modes have no
+        clear need for the compressor. Without a room or target temperature
+        this is never True: no warning is better than a false one.
+        """
+        device = self.device
+        if not device.power_mode:
+            return False
+
+        room_c = device.indoors_temperature_c
+        target = device.target_temperature
+        if room_c is None or target is None:
+            return False
+
+        target_c = TemperatureConverter.convert(
+            target,
+            UNITS_GREE_TO_HA[device.target_temperature_unit],
+            UnitOfTemperature.CELSIUS,
+        )
+        if device.operation_mode == OperationMode.cool:
+            return room_c - target_c >= COMPRESSOR_CHECK_DELTA_C
+        if device.operation_mode == OperationMode.heat:
+            return target_c - room_c >= COMPRESSOR_CHECK_DELTA_C
+        return False
 
     async def push_device_status(self) -> None:
         """Push the current transient state to the device.

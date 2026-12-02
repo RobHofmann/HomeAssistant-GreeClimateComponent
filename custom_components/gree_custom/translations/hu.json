@@ -464,7 +464,7 @@
         },
         "compressor_frequency_zero": {
             "title": "A Kompresszor működik nem működik: {device}",
-            "description": "A(z) {device} {minutes} percig be volt kapcsolva Hűtés, Fűtés vagy Szárítás módban, de a kompresszor frekvenciája 0 maradt. Ez az eszköz valószínűleg nem jelenti a kompresszor frekvenciáját, ezért a Kompresszor működik funkció nem működhet. Szerkeszd az eszközt a Gree integrációban, és kapcsold ki a Kompresszor működik funkciót az Eszközfunkciók és módok alatt. Ez az üzenet eltűnik, amikor az eszköz 0-nál nagyobb frekvenciát jelent."
+            "description": "A(z) {device} {minutes} percig hűtött vagy fűtött, miközben a helyiség legalább {delta} °C-kal eltért a célhőmérséklettől, de a kompresszor frekvenciája 0 maradt. Ez az eszköz valószínűleg nem jelenti a kompresszor frekvenciáját, ezért a Kompresszor működik funkció nem működhet. Szerkeszd az eszközt a Gree integrációban, és kapcsold ki a Kompresszor működik funkciót az Eszközfunkciók és módok alatt. Ez az üzenet eltűnik, amikor az eszköz 0-nál nagyobb frekvenciát jelent."
         },
         "legacy_yaml": {
             "title": "Frissítse a Gree 4.x konfigurációját",

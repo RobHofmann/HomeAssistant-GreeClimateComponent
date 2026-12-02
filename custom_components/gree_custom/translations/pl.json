@@ -464,7 +464,7 @@
         },
         "compressor_frequency_zero": {
             "title": "Praca sprężarki nie działa na {device}",
-            "description": "{device} był włączony w trybie Chłodzenie, Grzanie lub Osuszanie przez {minutes} minut, ale częstotliwość sprężarki pozostała 0. To urządzenie prawdopodobnie nie podaje częstotliwości sprężarki, więc funkcja Praca sprężarki nie może działać. Edytuj urządzenie w integracji Gree i odznacz Praca sprężarki w sekcji Funkcje i tryby urządzenia. Ten komunikat zniknie, gdy urządzenie poda częstotliwość większą niż 0."
+            "description": "{device} chłodził lub grzał przez {minutes} minut, a temperatura w pomieszczeniu różniła się od docelowej o co najmniej {delta} °C, ale częstotliwość sprężarki pozostała 0. To urządzenie prawdopodobnie nie podaje częstotliwości sprężarki, więc funkcja Praca sprężarki nie może działać. Edytuj urządzenie w integracji Gree i odznacz Praca sprężarki w sekcji Funkcje i tryby urządzenia. Ten komunikat zniknie, gdy urządzenie poda częstotliwość większą niż 0."
         },
         "legacy_yaml": {
             "title": "Zaktualizuj konfigurację Gree z wersji 4.x",
