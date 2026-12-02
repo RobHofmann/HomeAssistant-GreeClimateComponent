@@ -117,7 +117,8 @@
                     "external_temperature_sensor": "External Temperature Sensor",
                     "external_humidity_sensor": "External Humidity Sensor",
                     "restore_states": "Restore Entities",
-                    "setpoint_memory": "Remember Target Temperature per Mode"
+                    "setpoint_memory": "Remember Target Temperature per Mode",
+                    "device_type": "Device Type"
                 },
                 "data_description": {
                     "features": "On a zone of a zone controller, leave out Zone Switch if the zone must always stay open.",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "If set will replace the built-in HVAC humidity sensor for the Climate entity data",
                     "restore_states": "If checked, when the integration is started the device will be overridden by previous states of the integration instead of using the current device state.",
                     "setpoint_memory": "If checked, the target temperature of each mode is remembered and set again when the mode is changed from Home Assistant. On the AC unit of a zone controller it covers every zone, as the wall panel does. A unit keeps its own setting in Auto.",
-                    "half_degrees": "Set the target temperature in steps of 0.5 °C. Only turn this on when the unit's remote or the Gree app can set half degrees. Some units answer TemRec, StFahFlg, Add0.5 or Add0.1 and store a half degree, but still run at the whole degree: Home Assistant then shows 22.5 while the unit runs at 22. Fahrenheit is always in whole degrees."
+                    "half_degrees": "Set the target temperature in steps of 0.5 °C. Only turn this on when the unit's remote or the Gree app can set half degrees. Some units answer TemRec, StFahFlg, Add0.5 or Add0.1 and store a half degree, but still run at the whole degree: Home Assistant then shows 22.5 while the unit runs at 22. Fahrenheit is always in whole degrees.",
+                    "device_type": "Auto-Detect picks Dehumidifier only for a unit that reports a water tank. Choose Dehumidifier if your unit shows up as an air conditioner."
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "Auxiliary Heat",
                 "compressor_running": "Compressor Running",
                 "zone": "Zone Switch"
+            }
+        },
+        "device_type": {
+            "options": {
+                "auto": "Auto-Detect",
+                "ac_unit": "Air conditioner",
+                "dehumidifier": "Dehumidifier"
             }
         }
     },

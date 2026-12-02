@@ -117,7 +117,8 @@
                     "external_temperature_sensor": "Harici Sıcaklık Sensörü",
                     "external_humidity_sensor": "Harici Nem Sensörü",
                     "restore_states": "Varlıkları Geri Yükle",
-                    "setpoint_memory": "Hedef Sıcaklığı Mod Başına Hatırla"
+                    "setpoint_memory": "Hedef Sıcaklığı Mod Başına Hatırla",
+                    "device_type": "Cihaz türü"
                 },
                 "data_description": {
                     "features": "Bir bölge denetleyicisinin bölgesinde, bölge her zaman açık kalmalıysa Bölge Anahtarı'nı eklemeyin.",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "Ayarlanırsa, Klima varlığı verilerinde HVAC'ın dahili nem sensörünün yerine geçer",
                     "restore_states": "İşaretlenirse, entegrasyon başlatıldığında cihazın mevcut durumu kullanılmaz; cihaz, entegrasyonun önceki durumlarıyla geçersiz kılınır.",
                     "setpoint_memory": "İşaretlenirse, her modun hedef sıcaklığı hatırlanır ve mod Home Assistant'tan değiştirildiğinde yeniden ayarlanır. Bir bölge denetleyicisinin klima ünitesinde, duvar paneli gibi tüm bölgeleri kapsar. Otomatik modda ünite kendi ayarını korur.",
-                    "half_degrees": "Hedef sıcaklığı 0.5 °C adımlarla ayarlar. Bunu yalnızca ünitenin kumandası veya Gree uygulaması yarım derece ayarlayabiliyorsa açın. Bazı üniteler TemRec, StFahFlg, Add0.5 veya Add0.1 yanıtı verir ve yarım dereceyi kaydeder, ancak yine de tam derecede çalışır: Home Assistant bu durumda 22.5 gösterirken ünite 22'de çalışır. Fahrenheit her zaman tam derecedir."
+                    "half_degrees": "Hedef sıcaklığı 0.5 °C adımlarla ayarlar. Bunu yalnızca ünitenin kumandası veya Gree uygulaması yarım derece ayarlayabiliyorsa açın. Bazı üniteler TemRec, StFahFlg, Add0.5 veya Add0.1 yanıtı verir ve yarım dereceyi kaydeder, ancak yine de tam derecede çalışır: Home Assistant bu durumda 22.5 gösterirken ünite 22'de çalışır. Fahrenheit her zaman tam derecedir.",
+                    "device_type": "Otomatik algılama, Nem alma cihazını yalnızca su haznesi bildiren bir cihaz için seçer. Cihazınız klima olarak görünüyorsa Nem alma cihazı seçin."
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "Ek Isıtıcı",
                 "compressor_running": "Kompresör Çalışıyor",
                 "zone": "Bölge Anahtarı"
+            }
+        },
+        "device_type": {
+            "options": {
+                "auto": "Otomatik algılama",
+                "ac_unit": "Klima",
+                "dehumidifier": "Nem alma cihazı"
             }
         }
     },

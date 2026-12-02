@@ -117,7 +117,8 @@
                     "external_temperature_sensor": "Sensore temperatura esterno",
                     "external_humidity_sensor": "Sensore umidità esterno",
                     "restore_states": "Ripristina entità",
-                    "setpoint_memory": "Ricorda temperatura impostata per modalità"
+                    "setpoint_memory": "Ricorda temperatura impostata per modalità",
+                    "device_type": "Tipo di dispositivo"
                 },
                 "data_description": {
                     "features": "Su una zona di un controller di zona, escludi Interruttore zona se la zona deve restare sempre aperta.",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "Se impostato, sostituisce il sensore di umidità integrato del climatizzatore per i dati dell'entità Clima",
                     "restore_states": "Se selezionato, all'avvio dell'integrazione il dispositivo viene impostato sugli stati precedenti dell'integrazione invece di usare lo stato attuale del dispositivo.",
                     "setpoint_memory": "Se selezionato, la temperatura impostata di ogni modalità viene memorizzata e reimpostata quando la modalità viene cambiata da Home Assistant. Sull'unità AC di un controller di zona vale per tutte le zone, come fa il pannello a parete. In Auto l'unità mantiene la propria impostazione.",
-                    "half_degrees": "Imposta la temperatura desiderata a passi di 0,5 °C. Attivalo solo se il telecomando dell'unità o l'app Gree possono impostare mezzi gradi. Alcune unità restituiscono TemRec, StFahFlg, Add0.5 o Add0.1 e memorizzano il mezzo grado, ma funzionano comunque al grado intero: Home Assistant mostra allora 22,5 mentre l'unità funziona a 22. In Fahrenheit si usano sempre gradi interi."
+                    "half_degrees": "Imposta la temperatura desiderata a passi di 0,5 °C. Attivalo solo se il telecomando dell'unità o l'app Gree possono impostare mezzi gradi. Alcune unità restituiscono TemRec, StFahFlg, Add0.5 o Add0.1 e memorizzano il mezzo grado, ma funzionano comunque al grado intero: Home Assistant mostra allora 22,5 mentre l'unità funziona a 22. In Fahrenheit si usano sempre gradi interi.",
+                    "device_type": "Il rilevamento automatico sceglie Deumidificatore solo per un'unità che segnala un serbatoio d'acqua. Scegli Deumidificatore se la tua unità appare come condizionatore."
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "Riscaldamento ausiliario",
                 "compressor_running": "Compressore in funzione",
                 "zone": "Interruttore zona"
+            }
+        },
+        "device_type": {
+            "options": {
+                "auto": "Rilevamento automatico",
+                "ac_unit": "Condizionatore",
+                "dehumidifier": "Deumidificatore"
             }
         }
     },

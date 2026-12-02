@@ -58,6 +58,7 @@ from .const import (
     CONF_DEVICE_CONNECTION_CLOUD,
     CONF_DEVICE_CONNECTION_LOCAL,
     CONF_DEVICE_OPTIONS,
+    CONF_DEVICE_TYPE,
     CONF_DEVICES,
     CONF_DISABLE_AVAILABLE_CHECK,
     CONF_ENCRYPTION_KEY,
@@ -93,6 +94,8 @@ from .const import (
     DEFAULT_SETPOINT_MEMORY,
     DEFAULT_SWING_HORIZONTAL_MODES,
     DEFAULT_SWING_MODES,
+    DEVICE_TYPE_AUTO,
+    DEVICE_TYPE_OPTIONS,
     DOMAIN,
     ENCRYPTION_VERSION_AUTO,
     GATTR_FEAT_HUMIDITY,
@@ -270,6 +273,7 @@ OPTIONS_SCHEMA = probatio.All(
     probatio.Schema(
         {
             probatio.Required(CONF_NAME): cv.string,
+            probatio.Optional(CONF_DEVICE_TYPE): probatio.In(DEVICE_TYPE_OPTIONS),
             probatio.Optional(CONF_HVAC_MODES): probatio.All(
                 cv.ensure_list, [probatio.In(VALID_HVAC_MODES)]
             ),
@@ -671,6 +675,22 @@ def setup_device_options_schema(  # noqa: C901
     is_zone = device.device_type is DeviceType.ZONE
     is_dehumidifier = device.device_type is DeviceType.DEHUMIDIFIER
     has_climate = not is_zone and not is_dehumidifier
+
+    if device.device_type in (DeviceType.AC_UNIT, DeviceType.DEHUMIDIFIER):
+        schema.update(
+            {
+                probatio.Required(
+                    CONF_DEVICE_TYPE,
+                    default=defaults.get(CONF_DEVICE_TYPE, DEVICE_TYPE_AUTO),
+                ): SelectSelector(
+                    config=SelectSelectorConfig(
+                        options=DEVICE_TYPE_OPTIONS,
+                        mode=SelectSelectorMode.DROPDOWN,
+                        translation_key=CONF_DEVICE_TYPE,
+                    )
+                ),
+            }
+        )
 
     if device.supports_property(GreeProp.OP_MODE) and has_climate:
         schema.update(

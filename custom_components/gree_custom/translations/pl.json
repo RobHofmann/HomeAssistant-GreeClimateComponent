@@ -117,7 +117,8 @@
                     "external_temperature_sensor": "Zewnętrzny czujnik temperatury",
                     "external_humidity_sensor": "Zewnętrzny czujnik wilgotności",
                     "restore_states": "Przywracaj encje",
-                    "setpoint_memory": "Zapamiętuj temperaturę docelową dla każdego trybu"
+                    "setpoint_memory": "Zapamiętuj temperaturę docelową dla każdego trybu",
+                    "device_type": "Typ urządzenia"
                 },
                 "data_description": {
                     "features": "W strefie kontrolera stref pomiń Przełącznik strefy, jeśli strefa musi być zawsze otwarta.",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "Jeśli ustawiony, zastąpi wbudowany czujnik wilgotności klimatyzatora w danych encji Climate",
                     "restore_states": "Jeśli zaznaczone, po uruchomieniu integracji urządzenie otrzyma poprzednie stany integracji zamiast bieżącego stanu urządzenia.",
                     "setpoint_memory": "Jeśli zaznaczone, temperatura docelowa każdego trybu jest zapamiętywana i ustawiana ponownie, gdy tryb zostanie zmieniony z Home Assistant. W klimatyzatorze kontrolera stref obejmuje to wszystkie strefy, tak jak panel ścienny. W trybie Auto urządzenie zachowuje własne ustawienie.",
-                    "half_degrees": "Ustawiaj temperaturę docelową w krokach co 0,5 °C. Włącz tylko wtedy, gdy pilot urządzenia lub aplikacja Gree może ustawiać połówki stopni. Niektóre urządzenia zwracają TemRec, StFahFlg, Add0.5 lub Add0.1 i zapisują połówkę stopnia, ale nadal pracują na pełnym stopniu: Home Assistant pokazuje wtedy 22,5, a urządzenie pracuje na 22. Fahrenheit jest zawsze w pełnych stopniach."
+                    "half_degrees": "Ustawiaj temperaturę docelową w krokach co 0,5 °C. Włącz tylko wtedy, gdy pilot urządzenia lub aplikacja Gree może ustawiać połówki stopni. Niektóre urządzenia zwracają TemRec, StFahFlg, Add0.5 lub Add0.1 i zapisują połówkę stopnia, ale nadal pracują na pełnym stopniu: Home Assistant pokazuje wtedy 22,5, a urządzenie pracuje na 22. Fahrenheit jest zawsze w pełnych stopniach.",
+                    "device_type": "Automatyczne wykrywanie wybiera Osuszacz tylko dla urządzenia, które zgłasza zbiornik wody. Wybierz Osuszacz, jeśli urządzenie pojawia się jako klimatyzator."
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "Dogrzewanie",
                 "compressor_running": "Praca sprężarki",
                 "zone": "Przełącznik strefy"
+            }
+        },
+        "device_type": {
+            "options": {
+                "auto": "Automatyczne wykrywanie",
+                "ac_unit": "Klimatyzator",
+                "dehumidifier": "Osuszacz"
             }
         }
     },

@@ -19,8 +19,15 @@ from custom_components.gree_custom.aiogree.api import DeviceType, GreeProp
 from custom_components.gree_custom.config_schema import setup_device_options_schema
 from custom_components.gree_custom.const import (
     CONF_DEVICE_OPTIONS,
+    CONF_DEVICE_TYPE,
+    CONF_FAN_MODES,
     CONF_FEATURES,
+    CONF_HVAC_MODES,
+    CONF_SWING_HORIZONTAL_MODES,
+    CONF_SWING_MODES,
     DEFAULT_SUPPORTED_FEATURES,
+    DEVICE_TYPE_AUTO,
+    DEVICE_TYPE_OPTIONS,
     GATTR_BEEPER,
     GATTR_COMPRESSOR_RUNNING,
     GATTR_FEAT_AUXILIARY_HEAT,
@@ -178,3 +185,49 @@ def test_uv_lamp_switch_needs_the_unit_to_answer_uvccontrol() -> None:
 
     assert GATTR_FEAT_UV_LAMP in keys(with_lamp)
     assert GATTR_FEAT_UV_LAMP not in keys(without_lamp)
+
+
+def _field_names(schema) -> list[str]:
+    """Return the names of the fields in a form."""
+    return [str(key.schema) for key in schema.schema]
+
+
+async def test_a_standalone_unit_can_be_set_up_as_a_dehumidifier(
+    hass: HomeAssistant,
+) -> None:
+    """A standalone unit offers the device type, with auto as the default."""
+    schema = setup_device_options_schema(hass, _unit_with_every_prop(), None)
+
+    key = next(key for key in schema.schema if str(key.schema) == CONF_DEVICE_TYPE)
+    assert key.default() == DEVICE_TYPE_AUTO
+    assert schema.schema[key].config["options"] == DEVICE_TYPE_OPTIONS
+
+
+async def test_a_zone_offers_no_device_type(hass: HomeAssistant) -> None:
+    """A zone of a zone controller cannot be a dehumidifier."""
+    zone = _unit_with_every_prop()
+    zone.device_type = DeviceType.ZONE
+
+    schema = setup_device_options_schema(hass, zone, None)
+
+    assert CONF_DEVICE_TYPE not in _field_names(schema)
+
+
+async def test_a_dehumidifier_form_leaves_out_the_climate_options(
+    hass: HomeAssistant,
+) -> None:
+    """The HVAC, fan and swing modes and Humidity Control mean nothing there."""
+    unit = _unit_with_every_prop()
+    unit.device_type = DeviceType.DEHUMIDIFIER
+
+    schema = setup_device_options_schema(hass, unit, None)
+    _, features = _features_field(schema)
+
+    assert CONF_DEVICE_TYPE in _field_names(schema)
+    assert not {
+        CONF_HVAC_MODES,
+        CONF_FAN_MODES,
+        CONF_SWING_MODES,
+        CONF_SWING_HORIZONTAL_MODES,
+    } & set(_field_names(schema))
+    assert GATTR_FEAT_HUMIDITY not in features

@@ -117,7 +117,8 @@
                     "external_temperature_sensor": "Capteur de température externe",
                     "external_humidity_sensor": "Capteur d'humidité externe",
                     "restore_states": "Restaurer les entités",
-                    "setpoint_memory": "Mémoriser la température cible par mode"
+                    "setpoint_memory": "Mémoriser la température cible par mode",
+                    "device_type": "Type d'appareil"
                 },
                 "data_description": {
                     "features": "Pour une zone d'un contrôleur de zones, n'ajoutez pas Interrupteur de zone si la zone doit toujours rester ouverte.",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "S'il est défini, il remplace le capteur d'humidité intégré du climatiseur pour les données de l'entité climat",
                     "restore_states": "Si coché, au démarrage de l'intégration, l'appareil reprend les états précédents de l'intégration au lieu d'utiliser son état actuel.",
                     "setpoint_memory": "Si coché, la température cible de chaque mode est mémorisée et rétablie lorsque le mode est changé depuis Home Assistant. Sur l'unité de climatisation d'un contrôleur de zones, cela couvre toutes les zones, comme le fait le panneau mural. En mode Auto, une unité garde son propre réglage.",
-                    "half_degrees": "Régler la température cible par pas de 0,5 °C. N'activez cette option que si la télécommande de l'unité ou l'application Gree peut régler des demi-degrés. Certaines unités répondent à TemRec, StFahFlg, Add0.5 ou Add0.1 et enregistrent un demi-degré, mais fonctionnent quand même au degré entier : Home Assistant affiche alors 22,5 alors que l'unité fonctionne à 22. Le Fahrenheit est toujours en degrés entiers."
+                    "half_degrees": "Régler la température cible par pas de 0,5 °C. N'activez cette option que si la télécommande de l'unité ou l'application Gree peut régler des demi-degrés. Certaines unités répondent à TemRec, StFahFlg, Add0.5 ou Add0.1 et enregistrent un demi-degré, mais fonctionnent quand même au degré entier : Home Assistant affiche alors 22,5 alors que l'unité fonctionne à 22. Le Fahrenheit est toujours en degrés entiers.",
+                    "device_type": "La détection automatique choisit Déshumidificateur seulement pour un appareil qui signale un réservoir d'eau. Choisissez Déshumidificateur si votre appareil apparaît comme un climatiseur."
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "Chauffage d'appoint",
                 "compressor_running": "Compresseur en marche",
                 "zone": "Interrupteur de zone"
+            }
+        },
+        "device_type": {
+            "options": {
+                "auto": "Détection automatique",
+                "ac_unit": "Climatiseur",
+                "dehumidifier": "Déshumidificateur"
             }
         }
     },

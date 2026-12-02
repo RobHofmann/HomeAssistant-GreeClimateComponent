@@ -89,6 +89,7 @@ One page per device. Gree devices do not report reliably which features they hav
 | Field | Default | Meaning |
 |---|---|---|
 | Device Name | the name the unit reports | The name of the device in Home Assistant. By default Home Assistant also uses it in the entity IDs. |
+| Device Type | Auto-Detect | Auto-Detect, Air conditioner or Dehumidifier. Auto-Detect picks Dehumidifier only for a unit that reports a water tank (`DwatFul`) and a dehumidifier mode. Many dehumidifiers do not report the tank, so choose Dehumidifier when your unit shows up as an air conditioner. A dehumidifier gets a dehumidifier entity instead of the climate entity, see [entities.md](entities.md#dehumidifier). The HVAC, fan and swing modes in this form do nothing for a dehumidifier. Not shown for a unit behind a VRF gateway or a zone controller. |
 | HVAC Modes | all | The modes the climate entity offers: Auto, Cool, Dry, Fan only, Heat, Off. |
 | Fan Speeds | all the unit supports | Auto, Low, Medium-Low, Medium, Medium-High, High, and Turbo and Quiet when the unit has them. |
 | Vertical Swing Modes | all | The vertical positions and swing ranges. |

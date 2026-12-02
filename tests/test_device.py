@@ -1495,3 +1495,109 @@ def test_the_water_tank_is_asked_only_once_in_a_full_sweep() -> None:
     """DwatFul moved from the unknown props to the polled props, not into both."""
     assert GreeProp.SENSOR_WATER_TANK_FULL.value == "DwatFul"
     assert "DwatFul" not in {prop.value for prop in OtherProps}
+
+
+# A real Gree dehumidifier (U-WB05RT13 V1.45, ModelType 65536). It does not
+# answer DwatFul, so only the user choice makes it a dehumidifier.
+UNDETECTED_DEHUMIDIFIER_VALUES: dict[str, Any] = {
+    GreeProp.POWER.value: 0,
+    GreeProp.OP_MODE.value: 0,
+    GreeProp.FAN_SPEED.value: FanSpeed.high.value,
+    GreeProp.TARGET_TEMPERATURE_1.value: 16,
+    GreeProp.SENSOR_HUMIDITY_1.value: 55,
+    GreeProp.FEATURE_HUMIDITY_CONTROL.value: DehumidifierMode.dehumidify.value,
+    GreeProp.FEATURE_HUMIDITY_TARGET.value: 3,
+}
+
+
+async def bind_with_choice(
+    fake: FakeGreeDevice, choice: DeviceType | None
+) -> tuple[GreeDevice, GreeUdpTransport]:
+    """Bind a device with a device type picked by the user."""
+    transport = GreeUdpTransport(fake.host, fake.port, max_retries=1, timeout=0.3)
+    device = GreeDevice(name="Dehumidifier", mac_addr=fake.mac)
+    device.set_device_type_choice(choice)
+    await device.bind_with_transport(
+        local_controller_mac=fake.mac, local_transport=transport
+    )
+    return device, transport
+
+
+@pytest.fixture
+async def undetected_dehumidifier() -> AsyncIterator[FakeGreeDevice]:
+    """Start a fake dehumidifier that does not answer DwatFul."""
+    fake = FakeGreeDevice(unsupported_props={GreeProp.SENSOR_WATER_TANK_FULL.value})
+    fake.values.update(UNDETECTED_DEHUMIDIFIER_VALUES)
+    await fake.start()
+    try:
+        yield fake
+    finally:
+        fake.close()
+
+
+@pytest.mark.parametrize(
+    ("choice", "expected"),
+    [
+        (None, DeviceType.AC_UNIT),
+        (DeviceType.DEHUMIDIFIER, DeviceType.DEHUMIDIFIER),
+        (DeviceType.AC_UNIT, DeviceType.AC_UNIT),
+    ],
+)
+async def test_the_user_choice_decides_the_device_type(
+    undetected_dehumidifier: FakeGreeDevice,
+    choice: DeviceType | None,
+    expected: DeviceType,
+) -> None:
+    """Without DwatFul auto gives an AC unit, and a choice wins."""
+    device, transport = await bind_with_choice(undetected_dehumidifier, choice)
+
+    try:
+        assert device.device_type is expected
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_chosen_dehumidifier_reads_its_mode_and_target(
+    undetected_dehumidifier: FakeGreeDevice,
+) -> None:
+    """A unit set up as a dehumidifier reads Dmod and Dwet as such."""
+    device, transport = await bind_with_choice(
+        undetected_dehumidifier, DeviceType.DEHUMIDIFIER
+    )
+
+    try:
+        assert device.dehumidifier_mode is DehumidifierMode.dehumidify
+        assert device.target_humidity == 30
+        assert device.humidity == 55
+        assert device.feature_humidity_control is HumidityControlMode.disabled
+    finally:
+        await transport.disconnect()
+
+
+async def test_air_conditioner_overrides_the_detection(
+    dehumidifier: FakeGreeDevice,
+) -> None:
+    """A unit the detection takes for a dehumidifier stays an AC when chosen."""
+    device, transport = await bind_with_choice(dehumidifier, DeviceType.AC_UNIT)
+
+    try:
+        assert device.device_type is DeviceType.AC_UNIT
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_sub_unit_ignores_the_device_type_choice(
+    unit: FakeGreeDevice,
+) -> None:
+    """A VRF indoor unit stays a VRF unit."""
+    transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
+    device = GreeDevice(name="Zolderkamer VRF", mac_addr=f"{unit.mac}01")
+    device.set_device_type_choice(DeviceType.DEHUMIDIFIER)
+    await device.bind_with_transport(
+        local_controller_mac=unit.mac, local_transport=transport
+    )
+
+    try:
+        assert device.device_type is DeviceType.VRF_UNIT
+    finally:
+        await transport.disconnect()

@@ -45,6 +45,7 @@ from .const import (
     CONF_DEVICE_CONNECTION_CLOUD,
     CONF_DEVICE_CONNECTION_LOCAL,
     CONF_DEVICE_OPTIONS,
+    CONF_DEVICE_TYPE,
     CONF_DEVICES,
     CONF_DISABLE_AVAILABLE_CHECK,
     CONF_ENCRYPTION_KEY,
@@ -70,6 +71,7 @@ from .const import (
     DEFAULT_RESTORE_STATES,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SETPOINT_MEMORY,
+    DEVICE_TYPE_AUTO,
     DOMAIN,
     ENCRYPTION_VERSION_AUTO,
     TO_REDACT,
@@ -228,6 +230,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: GreeConfigEntry) -> bool
         )
         half_degrees = options.get(CONF_HALF_DEGREES)
         device.set_half_degrees(None if half_degrees is None else bool(half_degrees))
+        device_type = options.get(CONF_DEVICE_TYPE, DEVICE_TYPE_AUTO)
+        device.set_device_type_choice(
+            None if device_type == DEVICE_TYPE_AUTO else DeviceType(device_type)
+        )
 
         local_transport = (
             None if prefer_cloud else local_transports.get(mac_controller_local)

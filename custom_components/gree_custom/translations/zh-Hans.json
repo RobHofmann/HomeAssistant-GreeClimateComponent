@@ -117,7 +117,8 @@
                     "external_temperature_sensor": "外部温度传感器",
                     "external_humidity_sensor": "外部湿度传感器",
                     "restore_states": "恢复实体",
-                    "setpoint_memory": "按模式记住目标温度"
+                    "setpoint_memory": "按模式记住目标温度",
+                    "device_type": "设备类型"
                 },
                 "data_description": {
                     "features": "对于区域控制器的某个区域，如果该区域必须始终保持打开，请不要添加“区域开关”。",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "如果设置，将替代空调内置的湿度传感器，作为空调实体的数据",
                     "restore_states": "如果勾选，集成启动时将使用集成之前的状态覆盖设备，而不是使用设备的当前状态。",
                     "setpoint_memory": "如果勾选，将记住每种模式的目标温度，并在从 Home Assistant 切换模式时重新设置。对于区域控制器的空调机组，此设置覆盖所有区域，与墙面面板一致。机组在自动模式下保留自己的设置。",
-                    "half_degrees": "以 0.5 °C 为步进设置目标温度。仅当机组的遥控器或 Gree 应用可以设置半度时才开启。有些机组会响应 TemRec、StFahFlg、Add0.5 或 Add0.1 并保存半度，但仍按整数度运行：此时 Home Assistant 显示 22.5，而机组按 22 运行。华氏度始终为整数度。"
+                    "half_degrees": "以 0.5 °C 为步进设置目标温度。仅当机组的遥控器或 Gree 应用可以设置半度时才开启。有些机组会响应 TemRec、StFahFlg、Add0.5 或 Add0.1 并保存半度，但仍按整数度运行：此时 Home Assistant 显示 22.5，而机组按 22 运行。华氏度始终为整数度。",
+                    "device_type": "自动检测仅对报告水箱的设备选择除湿机。如果您的设备显示为空调，请选择除湿机。"
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "电辅热",
                 "compressor_running": "压缩机运行",
                 "zone": "区域开关"
+            }
+        },
+        "device_type": {
+            "options": {
+                "auto": "自动检测",
+                "ac_unit": "空调",
+                "dehumidifier": "除湿机"
             }
         }
     },

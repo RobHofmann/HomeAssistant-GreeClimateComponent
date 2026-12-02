@@ -67,7 +67,7 @@ The wall panel remembers the target temperature of every zone for each mode, and
 
 ## Dehumidifier
 
-A unit that reports a water tank and a dehumidifier mode is a dehumidifier. It gets a dehumidifier entity instead of the climate entity, and the climate options are not in its options form.
+A unit is a dehumidifier when you pick **Dehumidifier** as its **Device Type** in the device options, or when it reports a water tank and a dehumidifier mode and the type is Auto-Detect. It gets a dehumidifier entity instead of the climate entity, and the climate options are not in its options form.
 
 | Entity | What it does |
 |---|---|

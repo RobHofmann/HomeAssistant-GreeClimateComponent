@@ -4,6 +4,7 @@ from homeassistant.components.climate import HVACMode  # pyright: ignore[reportP
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_TOKEN, UnitOfTemperature
 
 from .aiogree.api import (
+    DeviceType,
     FanSpeed,
     GreeProp,
     HorizontalSwingMode,
@@ -66,6 +67,13 @@ CONF_FEATURES = "features"
 CONF_TEMPERATURE_STEP = "target_temp_step"
 CONF_HALF_DEGREES = "half_degrees"
 CONF_PREFER_CLOUD = "prefer_cloud"
+CONF_DEVICE_TYPE = "device_type"
+DEVICE_TYPE_AUTO = "auto"
+DEVICE_TYPE_OPTIONS = [
+    DEVICE_TYPE_AUTO,
+    DeviceType.AC_UNIT.value,
+    DeviceType.DEHUMIDIFIER.value,
+]
 
 ENCRYPTION_VERSION_AUTO = "0"
 DEFAULT_ENCRYPTION_VERSION = ENCRYPTION_VERSION_AUTO

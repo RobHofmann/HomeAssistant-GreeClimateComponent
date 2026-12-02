@@ -117,7 +117,8 @@
                     "external_temperature_sensor": "Senzor temperatură extern",
                     "external_humidity_sensor": "Senzor umiditate extern",
                     "restore_states": "Restabilește entitățile",
-                    "setpoint_memory": "Memorează temperatura țintă pentru fiecare mod"
+                    "setpoint_memory": "Memorează temperatura țintă pentru fiecare mod",
+                    "device_type": "Tipul dispozitivului"
                 },
                 "data_description": {
                     "features": "Pentru o zonă a unui controler de zonă, nu include Comutator zonă dacă zona trebuie să rămână mereu deschisă.",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "Dacă este setat, înlocuiește senzorul de umiditate încorporat al aparatului pentru datele entității Climă",
                     "restore_states": "Dacă este bifat, la pornirea integrării dispozitivul va fi suprascris cu stările anterioare ale integrării, în loc să se folosească starea curentă a dispozitivului.",
                     "setpoint_memory": "Dacă este bifat, temperatura țintă a fiecărui mod este memorată și setată din nou când modul este schimbat din Home Assistant. La unitatea AC a unui controler de zonă se aplică tuturor zonelor, ca la panoul de perete. În Auto, unitatea își păstrează propria setare.",
-                    "half_degrees": "Setează temperatura țintă în pași de 0,5 °C. Activează doar dacă telecomanda unității sau aplicația Gree pot seta jumătăți de grad. Unele unități returnează TemRec, StFahFlg, Add0.5 sau Add0.1 și memorează jumătatea de grad, dar funcționează totuși la gradul întreg: Home Assistant arată atunci 22,5, în timp ce unitatea funcționează la 22. Fahrenheit folosește mereu grade întregi."
+                    "half_degrees": "Setează temperatura țintă în pași de 0,5 °C. Activează doar dacă telecomanda unității sau aplicația Gree pot seta jumătăți de grad. Unele unități returnează TemRec, StFahFlg, Add0.5 sau Add0.1 și memorează jumătatea de grad, dar funcționează totuși la gradul întreg: Home Assistant arată atunci 22,5, în timp ce unitatea funcționează la 22. Fahrenheit folosește mereu grade întregi.",
+                    "device_type": "Detectarea automată alege Dezumidificator doar pentru un aparat care raportează un rezervor de apă. Alegeți Dezumidificator dacă aparatul apare ca aer condiționat."
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "Încălzire auxiliară",
                 "compressor_running": "Compresor în funcțiune",
                 "zone": "Comutator zonă"
+            }
+        },
+        "device_type": {
+            "options": {
+                "auto": "Detectare automată",
+                "ac_unit": "Aer condiționat",
+                "dehumidifier": "Dezumidificator"
             }
         }
     },

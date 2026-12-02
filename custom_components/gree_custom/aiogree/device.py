@@ -144,6 +144,7 @@ class GreeDevice:
         self._firmware_protocol_version: str = ""
 
         self._device_type: DeviceType = DeviceType.AC_UNIT
+        self._device_type_choice: DeviceType | None = None
 
         # The column of each group that the device answers, see
         # _remove_unsupported_props. None until the first bind, or when the
@@ -286,14 +287,27 @@ class GreeDevice:
         _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
 
     def _detect_dehumidifier(self) -> None:
-        """Mark a standalone unit with a water tank and a dehumidifier mode as a dehumidifier."""
-        if (
-            self._device_type is DeviceType.AC_UNIT
-            and self._state.supports(GreeProp.SENSOR_WATER_TANK_FULL)
+        """Tell a standalone dehumidifier from an AC unit.
+
+        The user choice wins. Without one, a unit with a water tank and a
+        dehumidifier mode is a dehumidifier.
+        """
+        if self._device_type is not DeviceType.AC_UNIT:
+            return
+
+        if self._device_type_choice is not None:
+            self._device_type = self._device_type_choice
+        elif (
+            self._state.supports(GreeProp.SENSOR_WATER_TANK_FULL)
             and self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL) in DehumidifierMode
         ):
             self._device_type = DeviceType.DEHUMIDIFIER
-            _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
+
+        _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
+
+    def set_device_type_choice(self, choice: DeviceType | None) -> None:
+        """Set the device type the user picked for a standalone unit. None means auto."""
+        self._device_type_choice = choice
 
     async def unbind_device(self) -> None:
         """Properly disconnect the device from transport."""

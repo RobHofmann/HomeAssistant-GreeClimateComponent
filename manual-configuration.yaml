@@ -115,6 +115,7 @@ gree_custom:
                       - "powersave"
                       - "humidity_control"
                       - "auxiliary_heat"
+                  device_type: "auto" # What kind of unit this is | options = ["auto", "ac_unit", "dehumidifier"] | default = "auto". Use "dehumidifier" when auto-detect takes a dehumidifier for an AC
                   half_degrees: false # Set the target temperature in steps of 0.5 C | bool | default = false. Replaces target_temp_step, which still works for now: a step of 0.5 means true
                   external_temperature_sensor: "sensor.living_room_temperature" # Sets a given temperature sensor as the sensor for the AC | str (Entity ID) | omit the key to not use one
                   external_humidity_sensor: "sensor.living_room_humidity" # Sets a given humidity sensor as the sensor for the AC | str (Entity ID) | omit the key to not use one
