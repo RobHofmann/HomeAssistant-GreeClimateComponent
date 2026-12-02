@@ -962,6 +962,29 @@ async def test_target_dry_starts_at_the_lowest_value_for_the_mode(
     assert bound.feature_humidity_control_target == 40
 
 
+@pytest.mark.parametrize(
+    ("mode", "humidity", "dwet"),
+    [
+        (OperationMode.cool, HumidityControlMode.smart_dry, 5),
+        (OperationMode.dry, HumidityControlMode.continuous_dry, 3),
+    ],
+)
+async def test_smart_and_continuous_send_the_lowest_target_of_the_mode(
+    unit: FakeGreeDevice,
+    bound: GreeDevice,
+    mode: OperationMode,
+    humidity: HumidityControlMode,
+    dwet: int,
+) -> None:
+    """The Gree app sends 40 percent with smart and 30 with continuous."""
+    bound.set_operation_mode(mode)
+    bound.set_feature_humidity_control(humidity)
+    await bound.push_device_status()
+
+    assert unit.values[GreeProp.FEATURE_HUMIDITY_CONTROL.value] == humidity.value
+    assert unit.values[GreeProp.FEATURE_HUMIDITY_TARGET.value] == dwet
+
+
 async def test_a_humidity_target_needs_target_dry(bound: GreeDevice) -> None:
     """The other dry modes pick their own target."""
     bound.set_operation_mode(OperationMode.cool)

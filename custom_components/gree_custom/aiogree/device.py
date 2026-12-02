@@ -1514,11 +1514,11 @@ class GreeDevice:
             case HumidityControlMode.target_dry:
                 target = self._recall_humidity_target()
 
-            case HumidityControlMode.smart_dry:
-                target = 3  # It's possible the device ignores this value in this mode
-
-            case HumidityControlMode.continuous_dry:
-                target = 3  # It's possible the device ignores this value in this mode
+            case HumidityControlMode.smart_dry | HumidityControlMode.continuous_dry:
+                # The Gree app sends the lowest target of the mode: 40 % (Dwet
+                # 5) for smart in Cool, 30 % (Dwet 3) for continuous in Dry.
+                low, high = self._humidity_target_range()
+                target = gree_get_target_humidity_prop_from_p(low, low, high)
 
         self._state.update(
             {
@@ -1559,6 +1559,12 @@ class GreeDevice:
 
         self._state.set(GreeProp.FEATURE_HUMIDITY_TARGET, target)
         self._remember_humidity_target(self.operation_mode, target)
+
+    def _humidity_target_range(self) -> tuple[int, int]:
+        """Return the lowest and highest target percentage of the current mode."""
+        if self.operation_mode == OperationMode.cool:
+            return MIN_HUM_COOL_P, MAX_HUM_COOL_P
+        return MIN_HUM_DRY_P, MAX_HUM_DRY_P
 
     # The target humidity per mode. Turning Humidity Control off sends Dwet 0,
     # and a mode change turns it off, so target_dry would always start at the
@@ -1602,11 +1608,7 @@ class GreeDevice:
         That is the last target of the current mode, kept in the range of the
         mode, or the lowest value of the mode when there is none.
         """
-        if self.operation_mode == OperationMode.cool:
-            low, high = MIN_HUM_COOL_P, MAX_HUM_COOL_P
-        else:
-            low, high = MIN_HUM_DRY_P, MAX_HUM_DRY_P
-
+        low, high = self._humidity_target_range()
         raw_value = self._humidity_targets.get(self.operation_mode)
         percentage = low if raw_value is None else gree_get_target_humidity_p(raw_value)
         return gree_get_target_humidity_prop_from_p(percentage, low, high)
