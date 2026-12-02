@@ -244,6 +244,7 @@
                 "faults": "Detectare defecțiuni",
                 "humidity_control": "Control umiditate",
                 "auxiliary_heat": "Încălzire auxiliară",
+                "compressor_running": "Compresor în funcțiune",
                 "zone": "Comutator zonă"
             }
         }
@@ -460,6 +461,10 @@
         "yaml_import_failed": {
             "title": "Importul YAML a eșuat",
             "description": "Configurația YAML pentru {item} nu a putut fi importată: {reason}"
+        },
+        "compressor_frequency_zero": {
+            "title": "Compresor în funcțiune nu funcționează pe {device}",
+            "description": "{device} a răcit sau a încălzit timp de {minutes} minute, cu camera la cel puțin {delta} °C de temperatura dorită, dar frecvența compresorului a rămas 0. Probabil acest aparat nu raportează frecvența compresorului, deci funcția Compresor în funcțiune nu poate funcționa. Editați dispozitivul în integrarea Gree și debifați Compresor în funcțiune la Funcții și moduri dispozitiv. Acest mesaj dispare când aparatul raportează o frecvență mai mare de 0."
         },
         "legacy_yaml": {
             "title": "Actualizează configurația Gree de la 4.x",

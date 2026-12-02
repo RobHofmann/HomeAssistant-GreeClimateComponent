@@ -26,6 +26,7 @@ from homeassistant.helpers.typing import StateType
 from .aiogree.device import GreeDevice
 from .const import (
     GATTR_COMPRESSOR_FREQUENCY,
+    GATTR_COMPRESSOR_RUNNING,
     GATTR_COMPRESSOR_TEMPERATURE,
     GATTR_HUMIDITY,
     GATTR_INDOOR_COIL_TEMPERATURE,
@@ -85,8 +86,10 @@ SENSOR_TYPES: list[GreeSensorDescription] = [
     # Compressor telemetry. Created only when the unit reports it, and
     # disabled by default. Diagnostic, so the area card leaves the coil and
     # compressor temperatures out of the area temperature (issue 579).
+    # The frequency also needs the opt-in feature Compressor Running: some
+    # units answer it with 0 at all times (issue 615).
     GreeSensorDescription(
-        auto_device_support=True,
+        feature_key_override=GATTR_COMPRESSOR_RUNNING,
         key=GATTR_COMPRESSOR_FREQUENCY,
         translation_key=GATTR_COMPRESSOR_FREQUENCY,
         device_class=SensorDeviceClass.FREQUENCY,
@@ -148,8 +151,11 @@ async def async_setup_entry(
     entities: list[GreeSensor] = []
 
     for coordinator in entry.runtime_data.values():
-        # Sensors are checked directly, not on the entry config
-        descriptions = supported_descriptions(SENSOR_TYPES, coordinator.device, None)
+        # Most sensors are checked on the device only (auto_device_support).
+        # Compressor Frequency also needs the feature Compressor Running.
+        descriptions = supported_descriptions(
+            SENSOR_TYPES, coordinator.device, coordinator.device_config
+        )
 
         _LOGGER.debug(
             "Adding Sensor Entities for device '%s': %s",

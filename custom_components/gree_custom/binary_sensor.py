@@ -39,8 +39,10 @@ SENSOR_TYPES: list[GreeBinarySensorDescription] = [
         value_func=lambda device: device.has_hvac_error,
         auto_device_support=True,
     ),
-    # Created only when the unit reports the compressor frequency, and
-    # disabled by default like the other compressor sensors.
+    # Created only when the user turns on the opt-in feature Compressor
+    # Running and the unit reports the compressor frequency. Some units
+    # answer the column with 0 at all times (issue 615). Disabled by default
+    # like the other compressor sensors.
     GreeBinarySensorDescription(
         key=GATTR_COMPRESSOR_RUNNING,
         translation_key=GATTR_COMPRESSOR_RUNNING,
@@ -48,7 +50,6 @@ SENSOR_TYPES: list[GreeBinarySensorDescription] = [
         entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_func=lambda device: device.compressor_running,
-        auto_device_support=True,
     ),
 ]
 

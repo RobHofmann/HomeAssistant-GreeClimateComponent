@@ -244,6 +244,7 @@
                 "faults": "Fehlererkennung",
                 "humidity_control": "Feuchtigkeitsregelung",
                 "auxiliary_heat": "Zusatzheizung",
+                "compressor_running": "Kompressor läuft",
                 "zone": "Zonenschalter"
             }
         }
@@ -460,6 +461,10 @@
         "yaml_import_failed": {
             "title": "YAML-Import fehlgeschlagen",
             "description": "Die YAML-Konfiguration für {item} konnte nicht importiert werden: {reason}"
+        },
+        "compressor_frequency_zero": {
+            "title": "Kompressor läuft funktioniert nicht bei {device}",
+            "description": "{device} hat {minutes} Minuten gekühlt oder geheizt, während der Raum mindestens {delta} °C von der Zieltemperatur entfernt war, aber die Kompressorfrequenz blieb 0. Dieses Gerät meldet seine Kompressorfrequenz wahrscheinlich nicht, daher kann die Funktion Kompressor läuft nicht funktionieren. Bearbeite das Gerät in der Gree-Integration und deaktiviere Kompressor läuft unter Gerätefunktionen und Modi. Diese Meldung verschwindet, sobald das Gerät eine Frequenz über 0 meldet."
         },
         "legacy_yaml": {
             "title": "Aktualisieren Sie Ihre Gree-Konfiguration aus 4.x",

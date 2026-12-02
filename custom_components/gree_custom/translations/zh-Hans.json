@@ -244,6 +244,7 @@
                 "faults": "故障检测",
                 "humidity_control": "湿度控制",
                 "auxiliary_heat": "电辅热",
+                "compressor_running": "压缩机运行",
                 "zone": "区域开关"
             }
         }
@@ -460,6 +461,10 @@
         "yaml_import_failed": {
             "title": "YAML 导入失败",
             "description": "无法导入 {item} 的 YAML 配置：{reason}"
+        },
+        "compressor_frequency_zero": {
+            "title": "压缩机运行在 {device} 上无法使用",
+            "description": "{device} 已制冷或制热 {minutes} 分钟，且室温与目标温度相差至少 {delta} °C，但压缩机频率一直为 0。该设备很可能不报告压缩机频率，因此“压缩机运行”功能无法使用。请在 Gree 集成中编辑该设备，并在“设备功能和模式”中取消勾选“压缩机运行”。当设备报告大于 0 的频率时，此消息会消失。"
         },
         "legacy_yaml": {
             "title": "更新 Gree 4.x 的配置",

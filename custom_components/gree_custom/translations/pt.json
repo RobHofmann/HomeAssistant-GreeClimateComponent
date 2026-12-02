@@ -411,6 +411,7 @@
                 "faults": "Falha de Operação",
                 "humidity_control": "Controlo de Humidade",
                 "auxiliary_heat": "Aquecimento Auxiliar",
+                "compressor_running": "Compressor em Funcionamento",
                 "zone": "Interruptor de Zona"
             }
         },
@@ -480,6 +481,10 @@
         "yaml_import_failed": {
             "description": "Não foi possível importar a configuração YAML para {item}: {reason}",
             "title": "Falha na importação de YAML"
+        },
+        "compressor_frequency_zero": {
+            "title": "Compressor em Funcionamento não funciona em {device}",
+            "description": "O {device} esteve a arrefecer ou a aquecer durante {minutes} minutos, com a divisão a pelo menos {delta} °C da temperatura desejada, mas a frequência do compressor manteve-se em 0. Este equipamento provavelmente não comunica a frequência do compressor, pelo que a funcionalidade Compressor em Funcionamento não pode funcionar. Edite o dispositivo na integração Gree e desmarque Compressor em Funcionamento em Outras Funcionalidades e Modos. Esta mensagem desaparece quando o equipamento comunicar uma frequência acima de 0."
         }
     },
     "services": {

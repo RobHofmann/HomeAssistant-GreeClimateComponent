@@ -23,7 +23,7 @@ The main entity. Its name is the device name.
 | Fan mode | Auto, Low, Medium-Low, Medium, Medium-High, High, plus Turbo and Quiet when the unit has them. See below. |
 | Swing mode | Vertical positions and swing ranges, when the unit has vertical swing. |
 | Horizontal swing mode | Horizontal positions and swing ranges, when the unit has them. |
-| HVAC action | What the unit does now. Without compressor data it follows the HVAC mode: cooling, heating, drying, fan or off. When the unit reports its compressor, a stopped compressor shows idle. In Auto the unit does not tell whether it cools or heats, so the action is unknown while it runs. See the notes below the table. |
+| HVAC action | What the unit does now. Without compressor data it follows the HVAC mode: cooling, heating, drying, fan or off. With the feature Compressor Running on, a stopped compressor shows idle, but only after the compressor was seen running once since the start. Some units always report 0, so before that the action follows the mode. In Auto the unit does not tell whether it cools or heats, so the action is unknown while it runs. See the notes below the table. |
 
 **Multi-split units:** when one outdoor unit serves several indoor units, the unit only reports that the compressor runs, not for which indoor unit. So all indoor units in Heat or Cool show heating or cooling while only one of them works.
 
@@ -74,12 +74,12 @@ Created when the unit has the sensor. Some are disabled by default: enable them 
 | Indoor Temperature | °C | yes | The room temperature the unit measures. |
 | Outdoor Temperature | °C | no, for a device added from 5.0 on | The outdoor unit's temperature sensor. A device that already had this sensor keeps it as it was. |
 | Indoor Humidity | % | yes | The room humidity the unit measures. |
-| Compressor Frequency | Hz | no | How fast the compressor runs. 0 while it rests. |
+| Compressor Frequency | Hz | no | How fast the compressor runs. 0 while it rests. Needs the feature Compressor Running. Some units always report 0, also while the compressor runs. |
 | Compressor Temperature | °C | no | The temperature of the compressor. |
 | Indoor Coil Temperature | °C | no | The temperature of the coil in the indoor unit. |
 | Outdoor Coil Temperature | °C | no | The temperature of the coil in the outdoor unit. |
 
-The three temperature sensors only exist when the unit reports them with a value other than 0. Compressor Frequency and Compressor Running also exist at 0, when the unit reports the compressor temperature, because the frequency is 0 while the compressor rests. Many units do not report any of them over the local connection. The temperatures are in Celsius, see [protocol.md](protocol.md#compressor-telemetry).
+The three temperature sensors only exist when the unit reports them with a value other than 0. Compressor Frequency and Compressor Running only exist when you tick the feature **Compressor Running** in **Device Features and Modes**, and the unit answers the frequency, also at 0. The feature is off for a new device: some units always report a frequency of 0, also while the compressor runs. When the feature is on and the frequency stays 0 while the unit cools or heats for 60 minutes, with the room at least 2 °C away from the target, a repair issue asks you to turn the feature off. A unit that does not report the room temperature never gets this warning. Many units do not report any of these columns over the local connection. The temperatures are in Celsius, see [protocol.md](protocol.md#compressor-telemetry).
 
 The four compressor and coil sensors are in the Diagnostic category. The area card of Home Assistant averages every temperature sensor in an area that has no category, so a coil or compressor temperature would pull the room temperature far off. Outdoor Temperature has no category. If you enable it, set the temperature sensor of the area in the area settings, and the area card uses only that sensor.
 
@@ -90,7 +90,7 @@ Some units report temperatures with an offset of 40. The integration detects tha
 | Entity | Meaning |
 |---|---|
 | Fault Detection | On when the unit reports a fault. Diagnostic category. Created when the unit reports the fault property. |
-| Compressor Running | On while the compressor runs. Diagnostic category. Created when the unit reports its compressor frequency. Disabled by default. |
+| Compressor Running | On while the compressor runs. Unknown until the compressor was seen running once since the start, because some units always report a frequency of 0. Diagnostic category. Created when you tick the feature Compressor Running and the unit reports its compressor frequency. Disabled by default. |
 
 ## Switches
 
