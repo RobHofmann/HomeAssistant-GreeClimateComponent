@@ -122,14 +122,14 @@ Two switches are integration features. They do not exist on the unit and their s
 | Select | Feature | Available in | Options |
 |---|---|---|---|
 | Temperature Units | none, created when the unit answers `TemUn` and also `TemRec` or `StFahFlg`, or on the AC unit of a zone controller | every mode | ºC, ºF. Changes the scale of the unit itself. Configuration category. |
-| Humidity Control | Humidity Control | Cool, Dry | Disabled, Normal Dry, Smart Dry, Continuous Dry. Smart Dry only in Cool. Continuous Dry only in Dry. The other options fail with a message. |
+| Humidity Control | Humidity Control | Cool, Dry | In Cool: Off, Target humidity, Smart. In Dry: Off, Target humidity, Continuous. The list follows the mode of the unit. An option of the other mode, sent from a script or automation, fails with a message. The option keys for automations are `disabled`, `target_dry`, `smart_dry` and `continuous_dry`. |
 | Auxiliary Heat | Auxiliary Heat, off by default | Heat, Auto | Off, Always On, Auto. Controls the electric heater of the unit. Auto lets the unit decide when to use it. Shows unknown when the unit reports a value that is not one of these three. |
 
 ## Numbers
 
 | Number | Feature | Available in | Range |
 |---|---|---|---|
-| Humidity Control Target | Humidity Control | Cool or Dry, with Humidity Control on Normal Dry | 40 to 80 % in Cool, 30 to 70 % in Dry, steps of 5. |
+| Humidity Control Target | Humidity Control | Cool or Dry, with Humidity Control on Target humidity | 40 to 80 % in Cool, 30 to 70 % in Dry, steps of 5. The integration remembers the last target of Cool and of Dry until Home Assistant restarts. When you choose Target humidity again in that mode, it sends that target. Without one, it starts at the lowest value of the mode. |
 
 ## Availability
 
@@ -141,7 +141,7 @@ Mode dependent entities, such as X-Fan or Power Save, are unavailable outside th
 
 ## Restoring state after a restart
 
-With **Restore Entities** on, which is the default, the integration sends the last known Home Assistant state to the device when it starts. That covers the climate entity (mode, fan, swing and target temperature), the feature switches, and the Humidity Control and Auxiliary Heat selects. Turn it off when Home Assistant should take over what the device is doing at that moment. That is useful when you also use the remote.
+With **Restore Entities** on, which is the default, the integration sends the last known Home Assistant state to the device when it starts. That covers the climate entity (mode, fan, swing and target temperature), the feature switches, and the Humidity Control and Auxiliary Heat selects. When the unit already has the restored Humidity Control mode, nothing is sent, so the unit keeps its target humidity. Turn it off when Home Assistant should take over what the device is doing at that moment. That is useful when you also use the remote.
 
 Three switches are always restored, whatever the option says: Beeper, Auto X-Fan and Auto Display Light. Their state lives in Home Assistant and not on the unit.
 

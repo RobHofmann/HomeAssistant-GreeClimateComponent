@@ -95,6 +95,12 @@ Answering a column is no proof that the unit uses it. One unit answers all three
 - A unit without a UV lamp can leave the column out: the dev unit (`U-CS532Z(LT)V3.75`) does. The first poll then drops it, and no switch is created.
 - The reporter of issue 585 saw a delay of 10 to 20 s before the unit showed the change, but only with a separate test script that bound again for every command. Through the integration the change was not tested yet.
 
+## Humidity control
+
+- `Dmod` (`FEATURE_HUMIDITY_CONTROL`) is the mode: 15 off, 0 target humidity, 1 continuous (Dry only), 2 smart (Cool only). `Dwet` (`FEATURE_HUMIDITY_TARGET`) is the target: percentage = 5 x `Dwet` + 15. Cool allows 40 to 80 %, Dry 30 to 70 %. In smart and continuous the component sends the lowest target of the mode, as the Gree app does: `Dwet` 5 (40 %) for smart in Cool, `Dwet` 3 (30 %) for continuous in Dry.
+- `set_feature_humidity_control()` sends nothing when the unit already has the mode. Restore Entities sends the mode at each start, and sending target humidity again would reset `Dwet` to the lowest value.
+- `GreeDevice` remembers the last raw `Dwet` of target humidity for Cool and for Dry, in memory only. It learns from `set_feature_humidity_control_target()` and from a read in Cool or Dry with `Dmod` 0, but not while values wait to be sent or confirmed. Turning target humidity on sends the remembered value of the mode, kept in its range, or the lowest value. The Humidity Control select offers only the modes of the current operation mode.
+
 ## Discovery and network
 
 - Local discovery is a plain text `{"t": "scan"}` UDP broadcast. The device answers with a `dev` pack encrypted with the generic key.

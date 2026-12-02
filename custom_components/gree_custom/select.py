@@ -42,10 +42,28 @@ class GreeSelectDescription(
 ):
     """Description of a Gree switch."""
 
-    options_func: Callable[[], list[str]] | None = None
+    options_func: Callable[[GreeDevice], list[str]] | None = None
     value_func: Callable[[GreeDevice], str | None]
     set_func: Callable[[GreeDevice, str], None]
     updates_device: bool = True
+
+
+def _humidity_control_options(device: GreeDevice) -> list[str]:
+    """Return the Humidity Control modes of the current operation mode.
+
+    Smart only works in Cool and Continuous only in Dry. In the other modes
+    the select is unavailable, so it keeps every mode and its state stays valid.
+    """
+    hidden: HumidityControlMode | None
+    match device.operation_mode:
+        case OperationMode.cool:
+            hidden = HumidityControlMode.continuous_dry
+        case OperationMode.dry:
+            hidden = HumidityControlMode.smart_dry
+        case _:
+            hidden = None
+
+    return [member.name for member in HumidityControlMode if member is not hidden]
 
 
 def _set_humidity_control_mode(device: GreeDevice, mode: str) -> None:
@@ -92,7 +110,8 @@ SELECT_TYPES: list[GreeSelectDescription] = [
         key=GATTR_FEAT_HUMIDITY,
         translation_key=GATTR_FEAT_HUMIDITY,
         options=[member.name for member in HumidityControlMode],
-        value_func=lambda device: str(device.feature_humidity_control),
+        options_func=_humidity_control_options,
+        value_func=lambda device: device.feature_humidity_control.name,
         set_func=_set_humidity_control_mode,
         additional_available_func=lambda device: (
             device.operation_mode in (OperationMode.cool, OperationMode.dry)
@@ -181,19 +200,27 @@ class GreeSelect(GreeEntity, SelectEntity, RestoreEntity):  # pyright: ignore[re
 
         self.entity_description = description  # pyright: ignore[reportIncompatibleVariableOverride]
 
-        # Set up options dynamically
-        if description.options_func:
-            self._attr_options = description.options_func()
-        else:
-            self._attr_options = description.options or ["None"]
-
         self._attr_current_option = self.entity_description.value_func(self.device)
         _LOGGER.debug(
             "Initialized select: %s (check_availability=%s) Options: %s",
             self.unique_id,
             self.check_availability,
-            self._attr_options,
+            self.options,
         )
+
+    @property
+    @override
+    def options(self) -> list[str]:
+        """Return the options, worked out from the device at each read.
+
+        A property and not _attr_options, because the options of Humidity
+        Control follow the operation mode. This keeps them in step with
+        current_option, also when the climate entity changes the mode.
+        """
+        if self.entity_description.options_func:
+            return self.entity_description.options_func(self.device)
+
+        return self.entity_description.options or ["None"]
 
     @property
     @override

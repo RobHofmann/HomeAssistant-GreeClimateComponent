@@ -360,10 +360,10 @@
             "humidity_control": {
                 "name": "Vochtigheidsregeling",
                 "state": {
-                    "disabled": "Uitgeschakeld",
-                    "target_dry": "Normaal drogen",
-                    "smart_dry": "Slim drogen",
-                    "continuous_dry": "Continu drogen"
+                    "disabled": "Uit",
+                    "target_dry": "Doelvochtigheid",
+                    "smart_dry": "Slim",
+                    "continuous_dry": "Continu"
                 }
             }
         },
@@ -435,10 +435,10 @@
             "message": "Vochtigheidsregeling is alleen beschikbaar in de modi Koelen en Drogen."
         },
         "continuous_dry_unavailable": {
-            "message": "Continu drogen is alleen beschikbaar in de modus Drogen."
+            "message": "De optie Continu van Vochtigheidsregeling is alleen beschikbaar in de modus Drogen."
         },
         "smart_dry_unavailable": {
-            "message": "Slim drogen is alleen beschikbaar in de modus Koelen."
+            "message": "De optie Slim van Vochtigheidsregeling is alleen beschikbaar in de modus Koelen."
         },
         "remove_vrf_controller": {
             "message": "Dit is een VRF-controller. Verwijder eerst de sub-units, dan wordt de controller automatisch verwijderd."
