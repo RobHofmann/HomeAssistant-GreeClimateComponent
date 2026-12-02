@@ -1413,7 +1413,7 @@ DEHUMIDIFIER_VALUES: dict[str, Any] = {
     GreeProp.OP_MODE.value: 0,
     GreeProp.FAN_SPEED.value: FanSpeed.medium.value,
     GreeProp.SENSOR_HUMIDITY_1.value: 62,
-    GreeProp.FEATURE_HUMIDITY_CONTROL.value: DehumidifierMode.dehumidify.value,
+    GreeProp.FEATURE_HUMIDITY_CONTROL.value: DehumidifierMode.dry.value,
     GreeProp.FEATURE_HUMIDITY_TARGET.value: 10,
     GreeProp.SENSOR_WATER_TANK_FULL.value: 0,
 }
@@ -1439,7 +1439,7 @@ async def test_a_unit_with_a_water_tank_is_a_dehumidifier(
 
     try:
         assert device.device_type is DeviceType.DEHUMIDIFIER
-        assert device.dehumidifier_mode is DehumidifierMode.dehumidify
+        assert device.dehumidifier_mode is DehumidifierMode.dry
         assert device.target_humidity == 65
         assert device.humidity == 62
         assert device.water_tank_full is False
@@ -1484,6 +1484,7 @@ async def test_a_dehumidifier_mode_without_dwatful_stays_an_ac_unit() -> None:
     """Auto-detect asks for DwatFul alone, and a unit that ignores it keeps polling."""
     fake = FakeGreeDevice(ignored_props={GreeProp.SENSOR_WATER_TANK_FULL.value})
     fake.values.update(UNDETECTED_DEHUMIDIFIER_VALUES)
+    fake.values[GreeProp.FEATURE_HUMIDITY_CONTROL.value] = DehumidifierMode.dry.value
     await fake.start()
     device, transport = await bind(fake)
 
@@ -1494,6 +1495,31 @@ async def test_a_dehumidifier_mode_without_dwatful_stays_an_ac_unit() -> None:
         assert device.device_type is DeviceType.AC_UNIT
         assert device.power_mode is True
         assert not device.supports_property(GreeProp.SENSOR_WATER_TANK_FULL)
+    finally:
+        await transport.disconnect()
+        fake.close()
+
+
+async def test_an_ac_in_smart_dry_is_never_a_dehumidifier() -> None:
+    """Dmod 2 is smart dry on an AC, so it is not asked for DwatFul."""
+    fake = FakeGreeDevice()
+    fake.values.update(LIVE_VALUES)
+    fake.values.update(
+        {
+            GreeProp.OP_MODE.value: OperationMode.cool.value,
+            GreeProp.FEATURE_HUMIDITY_CONTROL.value: HumidityControlMode.smart_dry.value,
+            GreeProp.SENSOR_WATER_TANK_FULL.value: 0,
+        }
+    )
+    await fake.start()
+    device, transport = await bind(fake)
+
+    try:
+        asked = {col for pack in fake.packs for col in pack.get("cols", [])}
+
+        assert device.device_type is DeviceType.AC_UNIT
+        assert device.feature_humidity_control is HumidityControlMode.smart_dry
+        assert GreeProp.SENSOR_WATER_TANK_FULL.value not in asked
     finally:
         await transport.disconnect()
         fake.close()

@@ -290,18 +290,19 @@ class GreeDevice:
         """Tell a standalone dehumidifier from an AC unit.
 
         The user choice wins. Without one, a unit with a dehumidifier mode
-        that answers DwatFul is a dehumidifier. DwatFul is only asked here,
-        on its own, because some AC firmwares ignore a whole status request
-        with a column they do not know.
+        that answers DwatFul is a dehumidifier. A Dmod value that is also an
+        AC humidity control mode (2 is smart dry) never counts, so an AC is
+        never taken for a dehumidifier. DwatFul is only asked here, on its
+        own, because some AC firmwares ignore a whole status request with a
+        column they do not know.
         """
         choice = self._device_type_choice
         if self._device_type is not DeviceType.AC_UNIT or choice is DeviceType.AC_UNIT:
             return
 
-        if (
-            choice is None
-            and self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL)
-            not in DehumidifierMode
+        mode = self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL)
+        if choice is None and (
+            mode not in DehumidifierMode or mode in HumidityControlMode
         ):
             return
 
@@ -1513,11 +1514,7 @@ class GreeDevice:
         # read every target_dry device as disabled.
         raw_value = self._state.get(GreeProp.FEATURE_HUMIDITY_CONTROL)
 
-        if (
-            raw_value is None
-            or raw_value not in HumidityControlMode
-            or self._device_type is DeviceType.DEHUMIDIFIER
-        ):
+        if raw_value is None or self._device_type is DeviceType.DEHUMIDIFIER:
             return HumidityControlMode.disabled
 
         return HumidityControlMode(raw_value)
