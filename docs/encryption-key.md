@@ -25,7 +25,7 @@ Try these in order.
    sqlite3 data.ab 'select privateKey from db_device_20170503;' # but table name can differ a little bit.
    ```
 
-   If you get a UTF-8 error like `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xda in position 1: invalid continuation byte`, see [issue 318](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues/318).
+   If you get a UTF-8 error like `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xda in position 1: invalid continuation byte`, see [issue 318](https://github.com/hass-gree/gree-climate/issues/318).
 
 ## The user ID
 

@@ -1,12 +1,12 @@
 # HomeAssistant-GreeClimateComponent
 
-[![GitHub Release](https://img.shields.io/github/v/release/RobHofmann/HomeAssistant-GreeClimateComponent?sort=semver)](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/releases)
-[![License](https://img.shields.io/github/license/RobHofmann/HomeAssistant-GreeClimateComponent)](LICENSE)
+[![GitHub Release](https://img.shields.io/github/v/release/hass-gree/gree-climate?sort=semver)](https://github.com/hass-gree/gree-climate/releases)
+[![License](https://img.shields.io/github/license/hass-gree/gree-climate)](LICENSE)
 [![HACS](https://img.shields.io/badge/HACS-Default-orange.svg)](https://hacs.xyz)
 [![Home Assistant](https://img.shields.io/badge/Compatible-Home_Assistant_2026.11+-blue.svg)](https://www.home-assistant.io)
 
-[![Validate](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/actions/workflows/validate.yaml/badge.svg)](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/actions/workflows/validate.yaml)
-[![Lint](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/actions/workflows/lint.yml/badge.svg)](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/actions/workflows/lint.yml)
+[![Validate](https://github.com/hass-gree/gree-climate/actions/workflows/validate.yaml/badge.svg)](https://github.com/hass-gree/gree-climate/actions/workflows/validate.yaml)
+[![Lint](https://github.com/hass-gree/gree-climate/actions/workflows/lint.yml/badge.svg)](https://github.com/hass-gree/gree-climate/actions/workflows/lint.yml)
 
 Gree integration for Home Assistant. It controls Gree air conditioners, and the many brands that use the Gree protocol, over your local network or through the Gree cloud.
 
@@ -20,7 +20,7 @@ Gree integration for Home Assistant. It controls Gree air conditioners, and the 
 - **[🔧 Developer documentation](docs/README.md#developer-documentation)**: architecture, protocol, config entry, development
 
 **Quick links:**
-[Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Entities](docs/entities.md) · [Automation examples](docs/automation-examples.md) · [Troubleshooting](docs/troubleshooting.md) · [Supported devices](supported-devices.md) · [Releases](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/releases)
+[Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Entities](docs/entities.md) · [Automation examples](docs/automation-examples.md) · [Troubleshooting](docs/troubleshooting.md) · [Supported devices](supported-devices.md) · [Releases](https://github.com/hass-gree/gree-climate/releases)
 
 ## ✨ Why this integration?
 
@@ -44,7 +44,7 @@ Since Home Assistant 2026.11, HACS is built in as the Marketplace. Click the but
 
 Coming from 4.x? Do not click **Update** on the 4.x download. See [Coming from a 4.x release](docs/installation.md#coming-from-a-4x-release) first: you can keep your entity IDs.
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=RobHofmann&repository=HomeAssistant-GreeClimateComponent&category=integration)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=hass-gree&repository=gree-climate&category=integration)
 
 1. Click **Download**.
 2. Restart Home Assistant.
@@ -76,7 +76,7 @@ Your devices are under **Settings** > **Devices & Services** > **Gree Climate**.
 - 🔧 **[Troubleshooting](docs/troubleshooting.md)**: debug logging, repair issues, common errors, and how to report a bug
 - 🔑 **[Encryption key](docs/encryption-key.md)**: when the integration cannot get the device key by itself
 - 📋 **[Supported devices](supported-devices.md)**: units that are known to work, and how to add yours
-- 🐛 **[Report an issue](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues/new/choose)**: read [Troubleshooting](docs/troubleshooting.md) first, it says what to include
+- 🐛 **[Report an issue](https://github.com/hass-gree/gree-climate/issues/new/choose)**: read [Troubleshooting](docs/troubleshooting.md) first, it says what to include
 
 ## 🤝 Contributing
 
@@ -89,7 +89,7 @@ Contributions are welcome. Start with the [contributing guidelines](CONTRIBUTING
 
 ## 🤖 Development note
 
-Most of this integration was written by hand. Recent work uses AI coding tools more and more, with every change reviewed by the maintainers. Portions of the code, the debugging and the documentation were produced that way. AI helps us move faster, but it can miss an edge case, so if you hit one, [open an issue](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues/new/choose).
+Most of this integration was written by hand. Recent work uses AI coding tools more and more, with every change reviewed by the maintainers. Portions of the code, the debugging and the documentation were produced that way. AI helps us move faster, but it can miss an edge case, so if you hit one, [open an issue](https://github.com/hass-gree/gree-climate/issues/new/choose).
 
 Quality is guarded by Ruff, Pylint and Mypy, a pytest suite for the protocol layer, and tests against real units.
 

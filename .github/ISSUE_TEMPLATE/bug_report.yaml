@@ -16,9 +16,9 @@ body:
     attributes:
       label: "Checklist"
       options:
-        - label: "I can reproduce the bug with the latest version given [here](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/releases/latest)."
+        - label: "I can reproduce the bug with the latest version given [here](https://github.com/hass-gree/gree-climate/releases/latest)."
           required: true
-        - label: "I made sure that there are [**no existing issues**](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues) to which I could contribute my information."
+        - label: "I made sure that there are [**no existing issues**](https://github.com/hass-gree/gree-climate/issues) to which I could contribute my information."
           required: true
         - label: "**I have taken the time to fill in all the required details. I understand that the bug report will be dismissed otherwise.**"
           required: true
@@ -90,7 +90,7 @@ body:
       label: Log
       description: |
         Please share your Home Assistant logs here. Make sure to remove any personal/secret information.
-        See [Troubleshooting](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/blob/master/docs/troubleshooting.md#enable-debug-logging).
+        See [Troubleshooting](https://github.com/hass-gree/gree-climate/blob/master/docs/troubleshooting.md#enable-debug-logging).
     validations:
       required: false
       accept: ".log,.txt"

@@ -16,7 +16,7 @@ body:
     attributes:
       label: "Checklist"
       options:
-        - label: "I made sure that there are [**no existing issues**](https://github.com/RobHofmann/HomeAssistant-GreeClimateComponent/issues) to which I could contribute my information."
+        - label: "I made sure that there are [**no existing issues**](https://github.com/hass-gree/gree-climate/issues) to which I could contribute my information."
           required: true
         - label: "**I have taken the time to fill in all the required details. I understand that the feature request will be dismissed otherwise.**"
           required: true
