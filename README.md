@@ -1,4 +1,4 @@
-# HomeAssistant-GreeClimateComponent
+# Gree for Home Assistant
 
 [![GitHub Release](https://img.shields.io/github/v/release/hass-gree/gree-climate?sort=semver)](https://github.com/hass-gree/gree-climate/releases)
 [![License](https://img.shields.io/github/license/hass-gree/gree-climate)](LICENSE)
