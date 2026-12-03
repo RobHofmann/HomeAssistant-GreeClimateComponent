@@ -192,9 +192,111 @@ async def test_a_late_reply_of_another_controller_is_ignored(
     broker().deliver(f"response/{MAC}", '{"t":"dat"}')
 
     assert await task == '{"t":"dat"}'
-    assert any(
-        "not the topic of the pending request" in line for line in gree_logs.messages()
+    # Only the controller of the response is looked at, and nothing waits there.
+    assert any("no request is waiting" in line for line in gree_logs.messages())
+
+
+async def add_other(transport: GreeMqttTransport) -> None:
+    """Add a device of another controller on the same account."""
+    await transport.add_device(mac_addr=OTHER_MAC, mac_addr_controller=OTHER_MAC)
+
+
+def request_other(transport: GreeMqttTransport) -> asyncio.Future[str]:
+    """Start a request to the other controller."""
+    return asyncio.ensure_future(transport.request(OTHER_MAC, '{"t":"other"}'))
+
+
+async def test_two_controllers_each_get_their_own_reply(
+    transport: GreeMqttTransport,
+) -> None:
+    """Review of PR 648: a late controller does not hold up another."""
+    await add(transport)
+    await add_other(transport)
+    first = await wait_for_reply(transport)
+    second = request_other(transport)
+    await settle()
+
+    assert len(broker().published) == 2
+
+    broker().deliver(f"response/{OTHER_MAC}", "other reply")
+    assert await second == "other reply"
+    assert not first.done()
+
+    broker().deliver(f"response/{MAC}", "reply")
+    assert await first == "reply"
+
+
+async def test_a_silent_controller_does_not_block_another(
+    transport: GreeMqttTransport,
+) -> None:
+    """A device that never answers costs only its own requests the timeout."""
+    await add(transport)
+    await add_other(transport)
+    silent = asyncio.ensure_future(
+        transport.request(MAC, '{"t":"status"}', timeout=0.5)
     )
+    await settle()
+
+    other = request_other(transport)
+    await settle()
+    broker().deliver(f"response/{OTHER_MAC}", "other reply")
+
+    assert await other == "other reply"
+    assert not silent.done()
+    with pytest.raises(TimeoutError):
+        await silent
+
+
+async def test_sub_units_of_one_controller_wait_for_each_other(
+    transport: GreeMqttTransport,
+) -> None:
+    """Sub-units may answer on the controller topic, so one request at a time."""
+    await add(transport, SUB_MACS[0])
+    await add(transport, SUB_MACS[1])
+    first = await wait_for_reply(transport, mac_device=SUB_MACS[0])
+    second = await wait_for_reply(transport, mac_device=SUB_MACS[1])
+
+    assert len(broker().published) == 1
+
+    broker().deliver(f"response/{MAC}/{SUB_MACS[0]}", "first reply")
+    assert await first == "first reply"
+    await settle()
+
+    assert len(broker().published) == 2
+    assert not second.done()
+
+    broker().deliver(f"response/{MAC}/{SUB_MACS[1]}", "second reply")
+    assert await second == "second reply"
+
+
+async def test_a_response_of_another_controller_does_not_complete_a_request(
+    transport: GreeMqttTransport,
+) -> None:
+    """Only the request of the controller in the topic can take the response."""
+    await add(transport)
+    task = await wait_for_reply(transport)
+
+    await assert_ignored(task, f"response/{OTHER_MAC}")
+    broker().deliver(f"response/{MAC}", "reply")
+
+    assert await task == "reply"
+
+
+async def test_a_timeout_frees_the_controller_for_the_next_request(
+    transport: GreeMqttTransport,
+) -> None:
+    """The request that timed out leaves nothing behind for its controller."""
+    await add(transport)
+
+    with pytest.raises(TimeoutError):
+        await transport.request(MAC, '{"t":"status"}', timeout=0.1)
+
+    assert MAC not in transport._pending  # noqa: SLF001
+
+    task = await wait_for_reply(transport)
+    broker().deliver(f"response/{MAC}", "reply")
+
+    assert await task == "reply"
 
 
 async def test_a_reply_of_a_sibling_sub_unit_is_ignored(
@@ -229,7 +331,7 @@ async def test_a_sub_unit_request_completes_on_its_topics(
 
 @pytest.mark.parametrize("mac_device", [None, MAC], ids=["no-device", "same-mac"])
 async def test_a_plain_request_ignores_a_sub_unit_topic(
-    transport: GreeMqttTransport, mac_device: str | None
+    transport: GreeMqttTransport, mac_device: str | None, gree_logs: RecordingHandler
 ) -> None:
     """A plain unit answers on the controller topic only."""
     await add(transport)
@@ -239,6 +341,9 @@ async def test_a_plain_request_ignores_a_sub_unit_topic(
     broker().deliver(f"response/{MAC}", '{"t":"dat"}')
 
     assert await task == '{"t":"dat"}'
+    assert any(
+        "not the topic of the pending request" in line for line in gree_logs.messages()
+    )
 
 
 async def test_the_topic_match_ignores_case(transport: GreeMqttTransport) -> None:

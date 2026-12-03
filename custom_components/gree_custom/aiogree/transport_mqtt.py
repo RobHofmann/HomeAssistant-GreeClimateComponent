@@ -1,13 +1,14 @@
 """Handles MQTT connections."""
 
 import asyncio
+from collections import defaultdict
 from collections.abc import Callable
 import contextlib
 import json
 import logging
 import random
 import ssl
-from typing import override
+from typing import NamedTuple, override
 
 import aiomqtt
 
@@ -30,6 +31,16 @@ MQTT_SERVERS = {
     GreeRegion.RU: "mqtt-ru.gree.com",
     GreeRegion.SA: "mqtt-sa.gree.com",
 }
+
+
+class _PendingRequest(NamedTuple):
+    """A request that waits for its response."""
+
+    future: asyncio.Future[str]
+    # The response topics that may complete it, as lowercase segments.
+    topics: set[tuple[str, ...]]
+    # The check of the response content, None to take any response.
+    is_reply: Callable[[str], bool] | None
 
 
 class GreeMqttTransport(GreeBaseTransport):
@@ -65,12 +76,13 @@ class GreeMqttTransport(GreeBaseTransport):
 
         self._receive_task: asyncio.Task | None = None
 
-        self._request_lock = asyncio.Lock()
-        self._pending: asyncio.Future[str] | None = None
-        # The response topics that may complete the pending request, as
-        # lowercase segments, and the check of its content.
-        self._pending_topics: set[tuple[str, ...]] = set()
-        self._pending_is_reply: Callable[[str], bool] | None = None
+        # One lock and one pending request per controller MAC, in lowercase.
+        # Requests to different controllers run in parallel. Requests to one
+        # controller wait for each other, also for its sub-units: they may all
+        # answer on response/<controller>, so two waiting requests there could
+        # not tell their responses apart.
+        self._request_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self._pending: dict[str, _PendingRequest] = {}
 
     @override
     def __str__(self) -> str:
@@ -132,7 +144,7 @@ class GreeMqttTransport(GreeBaseTransport):
             self._receive_task.remove_done_callback(self._receive_task_done)
             self._receive_task = None
 
-        self._clear_pending()
+        self._pending.clear()
 
         self._connected = False
         _LOGGER.debug("Disconnected from MQTT broker")
@@ -194,17 +206,21 @@ class GreeMqttTransport(GreeBaseTransport):
         All devices of the account share this connection, and the cloud often
         answers late. So only a response on the topic of this device completes
         the request, and a response that is_reply rejects is skipped as a copy
-        of an earlier reply. See docs/protocol.md, section Cloud.
+        of an earlier reply. Requests to different controllers run in parallel.
+        Requests to one controller, also to its sub-units, wait for each other.
+        See docs/protocol.md, section Cloud.
         """
 
         if not self._connected or not self._client:
             raise GreeRuntimeError("Transport not connected")
 
-        async with self._request_lock:
+        controller = mac_controller.lower()
+        async with self._request_locks[controller]:
             future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
-            self._pending = future
-            self._pending_topics = _response_topics(mac_controller, mac_device)
-            self._pending_is_reply = is_reply
+            pending = _PendingRequest(
+                future, _response_topics(mac_controller, mac_device), is_reply
+            )
+            self._pending[controller] = pending
 
             try:
                 await self._client.publish(
@@ -219,31 +235,29 @@ class GreeMqttTransport(GreeBaseTransport):
                 )
 
             finally:
-                self._clear_pending()
-
-    def _clear_pending(self) -> None:
-        """Forget the pending request."""
-        self._pending = None
-        self._pending_topics = set()
-        self._pending_is_reply = None
+                # disconnect() may have cleared it, so remove only our own.
+                if self._pending.get(controller) is pending:
+                    del self._pending[controller]
 
     def _complete_pending(self, topic: str, payload: str) -> None:
-        """Complete the pending request with a response, if it is its reply."""
-        pending = self._pending
-        if pending is None or pending.done():
+        """Complete the request of the topic's controller, if this is its reply."""
+        segments = _topic_segments(topic)
+        controller = segments[1] if len(segments) > 1 else ""
+        pending = self._pending.get(controller)
+        if pending is None or pending.future.done():
             _LOGGER.debug("Ignoring MQTT response on %s: no request is waiting", topic)
             return
 
-        if _topic_segments(topic) not in self._pending_topics:
+        if segments not in pending.topics:
             _LOGGER.debug(
                 "Ignoring MQTT response on %s: not the topic of the pending request",
                 topic,
             )
             return
 
-        if self._pending_is_reply is not None:
+        if pending.is_reply is not None:
             try:
-                is_reply = self._pending_is_reply(payload)
+                is_reply = pending.is_reply(payload)
             except Exception:  # noqa: BLE001
                 # Let the caller's own error handling judge the response.
                 is_reply = True
@@ -255,7 +269,7 @@ class GreeMqttTransport(GreeBaseTransport):
                 )
                 return
 
-        pending.set_result(payload)
+        pending.future.set_result(payload)
 
     def _receive_task_done(self, task: asyncio.Task[None]) -> None:
         """Handle receive task completion."""
