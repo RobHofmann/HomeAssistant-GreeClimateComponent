@@ -98,10 +98,20 @@ def test_setting_an_unsupported_property_is_refused(
     assert any("is unsupported on this device" in line for line in gree_logs.messages())
 
 
-def test_the_beeper_is_always_supported(state: DeviceState) -> None:
-    """The beeper is never reported by the device but is always settable."""
+def test_the_beeper_is_supported_with_every_capability(state: DeviceState) -> None:
+    """The beeper is never reported by the device but is settable."""
     assert state.supports(GreeProp.BEEPER)
     assert state.supports(GreeProp.BEEPER_NEW)
+
+
+def test_the_beeper_follows_the_capabilities() -> None:
+    """Without the beeper feature the beeper columns are not settable (issue 633)."""
+    state = DeviceState(device_id=DEVICE_ID, capabilities=[GreeProp.POWER])
+
+    assert not state.supports(GreeProp.BEEPER)
+    assert not state.supports(GreeProp.BEEPER_NEW)
+    assert state.detects(GreeProp.BEEPER)
+    assert state.detects(GreeProp.BEEPER_NEW)
 
 
 def test_a_property_outside_the_capabilities_is_not_supported() -> None:
@@ -110,6 +120,49 @@ def test_a_property_outside_the_capabilities_is_not_supported() -> None:
     seed(state, {GreeProp.POWER: 1, GreeProp.FEAT_LIGHT: 1})
 
     assert state.supports(GreeProp.POWER)
+    assert not state.supports(GreeProp.FEAT_LIGHT)
+
+
+def test_detection_ignores_the_capabilities() -> None:
+    """A prop outside the capabilities is detected, then no longer polled."""
+    state = DeviceState(
+        device_id=DEVICE_ID, capabilities=[GreeProp.POWER, GreeProp.OP_MODE]
+    )
+    seed(state, {GreeProp.POWER: 1, GreeProp.OP_MODE: 1, GreeProp.FEAT_LIGHT: 1})
+
+    state.invalidate_missing_properties()
+
+    # The pruning looks at what was answered only, so the light is kept here
+    assert GreeProp.FEAT_LIGHT in state.polled_properties
+
+    state.apply_capabilities()
+
+    assert set(state.polled_properties) == {GreeProp.POWER, GreeProp.OP_MODE}
+    assert GreeProp.FEAT_LIGHT not in state.raw
+    assert state.detects(GreeProp.FEAT_LIGHT)
+    assert not state.supports(GreeProp.FEAT_LIGHT)
+    assert state.detects(GreeProp.POWER)
+    assert state.supports(GreeProp.POWER)
+    assert not state.detects(GreeProp.FEAT_HEALTH)
+
+
+def test_a_later_bind_keeps_the_detection_outside_the_capabilities() -> None:
+    """A second bind only polls the gated list, so it must not forget the rest."""
+    state = DeviceState(
+        device_id=DEVICE_ID, capabilities=[GreeProp.POWER, GreeProp.OP_MODE]
+    )
+    seed(state, {GreeProp.POWER: 1, GreeProp.OP_MODE: 1, GreeProp.FEAT_LIGHT: 1})
+    state.invalidate_missing_properties()
+    state.apply_capabilities()
+
+    # The second bind: a new status of the gated list, pruned and gated again
+    seed(state, {GreeProp.POWER: 0, GreeProp.OP_MODE: 1, GreeProp.FEAT_LIGHT: 1})
+    state.invalidate_missing_properties()
+    state.apply_capabilities()
+
+    assert set(state.polled_properties) == {GreeProp.POWER, GreeProp.OP_MODE}
+    assert GreeProp.FEAT_LIGHT not in state.raw
+    assert state.detects(GreeProp.FEAT_LIGHT)
     assert not state.supports(GreeProp.FEAT_LIGHT)
 
 

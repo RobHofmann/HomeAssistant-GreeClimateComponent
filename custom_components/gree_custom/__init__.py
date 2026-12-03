@@ -90,6 +90,7 @@ from .migration import (
     async_remove_unprovided_entities,
     async_unload_legacy_entries,
 )
+from .platform_helpers import device_capabilities
 from .services import async_setup_services
 from .setpoint_memory import SetpointMemory, offers_setpoint_memory
 
@@ -224,6 +225,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: GreeConfigEntry) -> bool
             mac_addr=mac,
             preferred_encryption_key=preferred_encryption_key,
             user_id=uid,
+            # Poll and write only what the configured features need
+            capabilities=device_capabilities(dev_config),
         )
         half_degrees = options.get(CONF_HALF_DEGREES)
         device.set_half_degrees(None if half_degrees is None else bool(half_degrees))

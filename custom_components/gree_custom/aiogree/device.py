@@ -430,9 +430,13 @@ class GreeDevice:
             return
 
         # Theoretically, the device saves the beeper value when the property is sent with others,
-        # however remote commands overwrite the value to enable the beeper, so here we force our state
-        self._state.set(GreeProp.BEEPER, 0 if self._beeper else 1)
-        self._state.set(GreeProp.BEEPER_NEW, 1 if self._beeper else 0)
+        # however remote commands overwrite the value to enable the beeper, so here we force our state.
+        # Only with the beeper feature: some units do not answer a command
+        # that holds these columns (issue 633).
+        if self.supports_property(GreeProp.BEEPER):
+            self._state.set(GreeProp.BEEPER, 0 if self._beeper else 1)
+        if self.supports_property(GreeProp.BEEPER_NEW):
+            self._state.set(GreeProp.BEEPER_NEW, 1 if self._beeper else 0)
 
         try:
             sent = dict(self._state.pending)
@@ -551,6 +555,11 @@ class GreeDevice:
             self._state.remove(GreeProp.FEATURE_HUMIDITY_CONTROL)
             self._state.remove(GreeProp.FEATURE_HUMIDITY_TARGET)
 
+        # Last, so detection is done on the full poll list. Some units do not
+        # answer a command that holds certain columns (issue 633), so a column
+        # that no configured feature needs is neither polled nor written.
+        self._state.apply_capabilities()
+
     def gather_diagnostics(self) -> dict[str, Any]:
         """Return diagnostic info for the device."""
         data: dict[str, Any] = {}
@@ -620,6 +629,20 @@ class GreeDevice:
         # We consider a property as unsupported if it is not present in the raw state list
         # This assumes that the full state is fetched at least once before this method is called
         return self._state.supports(property)
+
+    def detects_property(self, property: GreeProp) -> bool:
+        """Return True if the device answered the property at bind.
+
+        Unlike supports_property(), this ignores the capabilities. The options
+        form uses it, so a feature the user turned off is still offered.
+        """
+        if (
+            property is GreeProp.FEAT_TURBO_MODE
+            and self._device_type is DeviceType.ZONE_CONTROLLER
+        ):
+            return self._state.detects(GreeProp.FAN_SPEED)
+
+        return self._state.detects(property)
 
     async def check_fw_updates(self) -> tuple[bool, FirmwareInfoResponse | None]:
         """Check for device updates. Returns the latest firmware info if possible."""
@@ -1287,10 +1310,13 @@ class GreeDevice:
         ):
             raise GreeSleepUnavailable("Sleep is only available in Cool and Heat")
 
-        # Mirror the remote/app functionality
+        # Mirror the remote/app functionality. Only for a feature the device
+        # supports, so no column outside the configured features is sent.
         if mode is not SleepMode.disabled:
-            self.set_feature_energy_saving(False)
-            self.set_feature_smart_heat(False)
+            if self.supports_property(GreeProp.FEAT_ENERGY_SAVING):
+                self.set_feature_energy_saving(False)
+            if self.supports_property(GreeProp.FEAT_SMART_HEAT_8C):
+                self.set_feature_smart_heat(False)
 
         self._state.update(
             {
@@ -1398,10 +1424,13 @@ class GreeDevice:
                 "Smart Heat mode is only available under Heat mode"
             )
 
-        # Mirror physical behaviour
+        # Mirror physical behaviour. Only for a feature the device supports,
+        # so no column outside the configured features is sent.
         if value:
-            self.set_feature_sleep(SleepMode.disabled)
-            self.set_feature_energy_saving(False)
+            if self.supports_property(GreeProp.FEAT_SLEEP_MODE):
+                self.set_feature_sleep(SleepMode.disabled)
+            if self.supports_property(GreeProp.FEAT_ENERGY_SAVING):
+                self.set_feature_energy_saving(False)
 
         self._state.set_bool(GreeProp.FEAT_SMART_HEAT_8C, value)
 
@@ -1423,10 +1452,13 @@ class GreeDevice:
                 "Energy saving is only available under Cool mode."
             )
 
-        # Mirror the remote/app functionality
+        # Mirror the remote/app functionality. Only for a feature the device
+        # supports, so no column outside the configured features is sent.
         if value:
-            self.set_feature_sleep(SleepMode.disabled)
-            self.set_feature_smart_heat(False)
+            if self.supports_property(GreeProp.FEAT_SLEEP_MODE):
+                self.set_feature_sleep(SleepMode.disabled)
+            if self.supports_property(GreeProp.FEAT_SMART_HEAT_8C):
+                self.set_feature_smart_heat(False)
 
         self._state.set_bool(GreeProp.FEAT_ENERGY_SAVING, value)
 

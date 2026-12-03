@@ -71,6 +71,7 @@ reference counting rather than on the code saying what it means.
 2. `fetch_device_info()`. Asks for the `InfoProp` columns (MAC, name, model, firmware). If the reply has fewer values than columns, it asks again for one column per request, see [protocol.md](protocol.md#requests-and-batching).
 3. `fetch_device_status()`. Asks for all polled `GreeProp` columns. The request is split into batches, see [protocol.md](protocol.md#requests-and-batching).
 4. `_remove_unsupported_props()`. Any prop the device did not return is removed from polling for the life of the object. If the device returned nothing at all, this raises `GreeProtocolError` instead, so setup fails and Home Assistant retries later. Where one value has several columns (the sensors, and the target temperature, its bit and the unit), it keeps one column per group and saves it on the device, which then reads and writes only that column. See [protocol.md](protocol.md#temperature). The compressor telemetry temperatures are only kept when they are not 0. The compressor frequency is kept when the unit answers it, also at 0, see [protocol.md](protocol.md#compressor-telemetry).
+5. `DeviceState.apply_capabilities()`, at the end of step 4. It records what the device answered as the detected set, then drops from the poll list every prop that is not in the capabilities. See [Detection and capabilities](#detection-and-capabilities).
 
 After that the coordinator calls `fetch_device_status()` every `scan_interval` seconds (default 60).
 
@@ -103,8 +104,22 @@ State lives in `DeviceState`, one per device.
 - `push_device_status()` sends the pending values in one command, moves them to `held`, and then refreshes `raw`.
 - `info` holds the `InfoProp` values as strings.
 - `unknown` holds columns the device sent that we do not know. They show up in diagnostics.
-- `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is always supported.
+- `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is never in `raw`, so it only needs the capability list.
+- `detects(prop)` is true if the device answered the prop at bind, whatever the capability list. The beeper is always detected.
 - `polled_properties` is the list that goes out on every poll. It only shrinks.
+
+## Detection and capabilities
+
+A device polls and writes only the props that its configured features need.
+
+- The capability list comes from `device_capabilities()` in `platform_helpers.py`. It is every `GreeProp`, minus the props of the features in `ATTR_FEATURES_TO_PROP_MAP` that the user did not turn on. `Dwet` belongs to Humidity Control, together with `Dmod`. A prop that two features share, such as `Lig`, is kept when either one is on.
+- Some props are never left out: `Pow`, which the zone feature maps to, and every prop in `ATTR_SENSORS_TO_PROP_MAP`, such as `CompressorFqy`. The props of the climate entity and the temperature units are in no feature, so they stay too.
+- Entry setup passes the list to `GreeDevice`. The config flow does not, so a device bound in the flow keeps every prop.
+- Detection does not use the list. The bind asks for the full poll list and prunes on what the device answered. Only after that does `apply_capabilities()` take the other props out of the poll list.
+- A second bind of the same object keeps the detection of the props outside the list, because it can no longer see them.
+- `GreeDevice.supports_property()` uses the list, and decides on the entities and on what is written. `GreeDevice.detects_property()` does not. The features field of the options form uses it, because Edit device reuses the running device to skip a bind. A feature the user turned off is still offered there.
+- A change of the features reloads the entry, which builds the device again with the new list.
+- The beeper columns are only sent with the beeper feature. The three features Sleep, Smart Heat 8°C and Energy Saving turn each other off, but only the ones the device supports. So no column outside the list is sent. Some units do not answer a command that holds the beeper columns or `StHt` (issue 633).
 
 ## Availability
 

@@ -108,7 +108,7 @@ Each switch needs its feature enabled in **Device Features and Modes**, and the 
 | Power Save | Energy Saving | Cool | Energy saving mode. Turning it on turns Sleep and Smart Heat 8°C off. The unit ignores the temperature and fan settings while it is on. |
 | Display Light | Display Light | every mode | The display and indicator lights on the unit. Configuration category. |
 | Display Auto Brightness | Display Auto Brightness | when Display Light is on | Lets the light sensor dim the display. Configuration category. |
-| Beeper | Beeper | always | Whether the unit beeps when it receives a command. This is a flag the integration adds to every command, not a state that is read from the unit. Always available, even when the unit is offline. |
+| Beeper | Beeper | always | Whether the unit beeps when it receives a command. This is a flag the integration adds to every command, not a state that is read from the unit. Always available, even when the unit is offline. With the Beeper feature turned off, there is no switch and the flag is not sent at all, so the unit keeps its own setting. A press on the remote can then turn the beep back on. Turn the feature off for a unit that does not react to commands with the flag (issue 633). |
 
 Two switches are integration features. They do not exist on the unit and their state is kept by Home Assistant. Both are in the configuration category.
 
@@ -137,7 +137,7 @@ An entity is available when the last poll succeeded and the device reports itsel
 
 With **Disable Available Check** on, the entities stay available whatever the device does. Use that when a device drops packets often and you prefer stale values over unavailable entities. Commands still fail when the device does not answer.
 
-Mode dependent entities, such as X-Fan or Power Save, are unavailable outside their modes even when the device is reachable. The Beeper switch is always available.
+Mode dependent entities, such as X-Fan or Power Save, are unavailable outside their modes even when the device is reachable. The Beeper switch is always available, when the Beeper feature is on.
 
 ## Restoring state after a restart
 

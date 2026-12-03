@@ -749,7 +749,9 @@ def setup_device_options_schema(  # noqa: C901
     for feat, props in ATTR_FEATURES_TO_PROP_MAP.items():
         if feat in ZONE_ONLY_FEATURES and not is_zone:
             continue
-        if all(device.supports_property(p) for p in props):
+        # Detection, not support: Edit device can reuse the running device,
+        # which does not poll the features the user turned off.
+        if all(device.detects_property(p) for p in props):
             valid_features.append(feat)
 
     if valid_features:

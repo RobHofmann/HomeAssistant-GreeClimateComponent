@@ -1552,3 +1552,256 @@ def test_auxiliary_heat_is_asked_only_once_in_a_full_sweep() -> None:
     """AssHt moved from the unknown props to the polled props, not into both."""
     assert GreeProp.FEAT_AUXILIARY_HEAT.value == "AssHt"
     assert "AssHt" not in {prop.value for prop in OtherProps}
+
+
+#
+# Capabilities: what the configured features need
+#
+
+# The features Energy Saving, Smart Heat and Beeper turned off
+WITHOUT_ENERGY_SAVING_SMART_HEAT_BEEPER: list[GreeProp] = [
+    prop
+    for prop in GreeProp
+    if prop
+    not in (
+        GreeProp.FEAT_ENERGY_SAVING,
+        GreeProp.FEAT_SMART_HEAT_8C,
+        GreeProp.BEEPER,
+        GreeProp.BEEPER_NEW,
+    )
+]
+
+# The features Sleep and Energy Saving turned off
+WITHOUT_SLEEP_ENERGY_SAVING: list[GreeProp] = [
+    prop
+    for prop in GreeProp
+    if prop
+    not in (
+        GreeProp.FEAT_SLEEP_MODE,
+        GreeProp.FEAT_SLEEP_MODE_TYPE,
+        GreeProp.FEAT_ENERGY_SAVING,
+    )
+]
+
+# The features Sleep and Smart Heat turned off
+WITHOUT_SLEEP_SMART_HEAT: list[GreeProp] = [
+    prop
+    for prop in GreeProp
+    if prop
+    not in (
+        GreeProp.FEAT_SLEEP_MODE,
+        GreeProp.FEAT_SLEEP_MODE_TYPE,
+        GreeProp.FEAT_SMART_HEAT_8C,
+    )
+]
+
+
+async def bind_with(
+    unit: FakeGreeDevice, capabilities: list[GreeProp]
+) -> tuple[GreeDevice, GreeUdpTransport]:
+    """Bind a device with the capabilities of its configured features."""
+    transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
+    device = GreeDevice(
+        name="Zolderkamer", mac_addr=unit.mac, capabilities=capabilities
+    )
+    await device.bind_with_transport(
+        local_controller_mac=unit.mac, local_transport=transport
+    )
+    return device, transport
+
+
+def status_columns(unit: FakeGreeDevice) -> set[str]:
+    """Return every column the unit was asked for in a status request."""
+    return {
+        col for pack in unit.packs if pack.get("t") == "status" for col in pack["cols"]
+    }
+
+
+def command_columns(unit: FakeGreeDevice) -> set[str]:
+    """Return every column the unit got in a command."""
+    return {col for pack in unit.packs if pack.get("t") == "cmd" for col in pack["opt"]}
+
+
+async def test_the_bind_asks_for_props_outside_the_capabilities(
+    unit: FakeGreeDevice,
+) -> None:
+    """Detection runs on the full list, so a feature can be turned on later."""
+    device, transport = await bind_with(unit, WITHOUT_ENERGY_SAVING_SMART_HEAT_BEEPER)
+
+    try:
+        asked = status_columns(unit)
+        assert GreeProp.FEAT_ENERGY_SAVING.value in asked
+        assert GreeProp.FEAT_SMART_HEAT_8C.value in asked
+
+        assert device.detects_property(GreeProp.FEAT_ENERGY_SAVING)
+        assert not device.supports_property(GreeProp.FEAT_ENERGY_SAVING)
+        assert device.detects_property(GreeProp.BEEPER)
+        assert not device.supports_property(GreeProp.BEEPER)
+        assert device.supports_property(GreeProp.POWER)
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_poll_leaves_out_props_outside_the_capabilities(
+    unit: FakeGreeDevice,
+) -> None:
+    """After the bind, only what the configured features need is polled."""
+    device, transport = await bind_with(unit, WITHOUT_ENERGY_SAVING_SMART_HEAT_BEEPER)
+
+    try:
+        unit.reset_record()
+        await device.fetch_device_status()
+
+        polled = status_columns(unit)
+        assert GreeProp.POWER.value in polled
+        assert GreeProp.FEAT_SLEEP_MODE.value in polled
+        assert GreeProp.FEAT_ENERGY_SAVING.value not in polled
+        assert GreeProp.FEAT_SMART_HEAT_8C.value not in polled
+    finally:
+        await transport.disconnect()
+
+
+async def test_the_capabilities_do_not_change_detection(
+    unit: FakeGreeDevice,
+) -> None:
+    """A device with all props and one with few detect the same columns."""
+    unit.unsupported_props = {GreeProp.FEAT_HEALTH.value}
+    full, full_transport = await bind(unit)
+    gated, gated_transport = await bind_with(
+        unit, WITHOUT_ENERGY_SAVING_SMART_HEAT_BEEPER
+    )
+
+    try:
+        assert not gated.detects_property(GreeProp.FEAT_HEALTH)
+        for prop in GreeProp:
+            assert gated.detects_property(prop) == full.detects_property(prop), prop
+    finally:
+        await full_transport.disconnect()
+        await gated_transport.disconnect()
+
+
+async def test_a_second_bind_keeps_the_gating_and_the_detection(
+    unit: FakeGreeDevice,
+) -> None:
+    """A bind again on the same object still polls few props and detects all."""
+    device, transport = await bind_with(unit, WITHOUT_ENERGY_SAVING_SMART_HEAT_BEEPER)
+
+    try:
+        await device.bind_with_transport(
+            local_controller_mac=unit.mac, local_transport=transport
+        )
+
+        assert device.detects_property(GreeProp.FEAT_ENERGY_SAVING)
+        assert device.detects_property(GreeProp.FEAT_SMART_HEAT_8C)
+        assert not device.supports_property(GreeProp.FEAT_ENERGY_SAVING)
+
+        unit.reset_record()
+        await device.fetch_device_status()
+
+        polled = status_columns(unit)
+        assert GreeProp.POWER.value in polled
+        assert GreeProp.FEAT_ENERGY_SAVING.value not in polled
+    finally:
+        await transport.disconnect()
+
+
+async def test_push_leaves_out_the_beeper_when_its_feature_is_off(
+    unit: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Some units do not answer a command with the beeper columns (issue 633)."""
+    device, transport = await bind_with(unit, WITHOUT_ENERGY_SAVING_SMART_HEAT_BEEPER)
+
+    try:
+        device.set_power_mode(False)
+        unit.reset_record()
+
+        await device.push_device_status()
+
+        assert command_columns(unit) == {GreeProp.POWER.value}
+        assert unit.values[GreeProp.POWER.value] == 0
+        assert not any(
+            "is unsupported on this device" in line for line in gree_logs.messages()
+        )
+    finally:
+        await transport.disconnect()
+
+
+async def test_push_sends_the_beeper_when_its_feature_is_on(
+    unit: FakeGreeDevice,
+) -> None:
+    """With the beeper feature, the beeper columns go out with every command."""
+    device, transport = await bind_with(unit, WITHOUT_SLEEP_ENERGY_SAVING)
+
+    try:
+        device.set_power_mode(False)
+        unit.reset_record()
+
+        await device.push_device_status()
+
+        assert command_columns(unit) == {
+            GreeProp.POWER.value,
+            GreeProp.BEEPER.value,
+            GreeProp.BEEPER_NEW.value,
+        }
+    finally:
+        await transport.disconnect()
+
+
+async def test_sleep_leaves_unsupported_features_alone(
+    unit: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Sleep on does not clear Energy Saving or Smart Heat when they are off."""
+    device, transport = await bind_with(unit, WITHOUT_ENERGY_SAVING_SMART_HEAT_BEEPER)
+
+    try:
+        device.set_operation_mode(OperationMode.cool)
+        device.set_feature_sleep(SleepMode.normal)
+        unit.reset_record()
+
+        await device.push_device_status()
+
+        sent = command_columns(unit)
+        assert GreeProp.FEAT_SLEEP_MODE.value in sent
+        assert GreeProp.FEAT_ENERGY_SAVING.value not in sent
+        assert GreeProp.FEAT_SMART_HEAT_8C.value not in sent
+        assert not any(
+            "is unsupported on this device" in line for line in gree_logs.messages()
+        )
+    finally:
+        await transport.disconnect()
+
+
+async def test_smart_heat_leaves_unsupported_features_alone(
+    unit: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Smart Heat on does not clear Sleep or Energy Saving when they are off."""
+    device, transport = await bind_with(unit, WITHOUT_SLEEP_ENERGY_SAVING)
+
+    try:
+        device.set_operation_mode(OperationMode.heat)
+        device.set_feature_smart_heat(True)
+
+        assert device.feature_smart_heat is True
+        assert not any(
+            "is unsupported on this device" in line for line in gree_logs.messages()
+        )
+    finally:
+        await transport.disconnect()
+
+
+async def test_energy_saving_leaves_unsupported_features_alone(
+    unit: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Energy Saving on does not clear Sleep or Smart Heat when they are off."""
+    device, transport = await bind_with(unit, WITHOUT_SLEEP_SMART_HEAT)
+
+    try:
+        device.set_operation_mode(OperationMode.cool)
+        device.set_feature_energy_saving(True)
+
+        assert device.feature_energy_saving is True
+        assert not any(
+            "is unsupported on this device" in line for line in gree_logs.messages()
+        )
+    finally:
+        await transport.disconnect()
