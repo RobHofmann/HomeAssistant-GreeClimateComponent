@@ -110,15 +110,19 @@ State lives in `DeviceState`, one per device.
 
 ## Detection and capabilities
 
-A device polls and writes only the props that its configured features need.
+A device polls and writes only the props that its configured features and climate options need.
 
 - The capability list comes from `device_capabilities()` in `platform_helpers.py`. It is every `GreeProp`, minus the props of the features in `ATTR_FEATURES_TO_PROP_MAP` that the user did not turn on. `Dwet` belongs to Humidity Control, together with `Dmod`. A prop that two features share, such as `Lig`, is kept when either one is on.
-- Some props are never left out: `Pow`, which the zone feature maps to, and every prop in `ATTR_SENSORS_TO_PROP_MAP`, such as `CompressorFqy`. The props of the climate entity and the temperature units are in no feature, so they stay too.
+- The climate options leave out more props, but only when the option is set and empty. An option that is not set keeps its props, because the climate entity then uses its default list.
+  - No HVAC modes: there is no climate entity, so `SetTem`, `TemRec`, `Add0.5` and `Add0.1` are left out. `Mod` is left out too, unless Humidity Control, Auxiliary Heat or X-Fan is on, because their entities read the mode. `StTem` and `StFahFlg` stay, because a zone uses them.
+  - No fan modes: `WdSpd`, `Quiet` and `Tur` are left out. Without Quiet or Turbo in the list, `Quiet` or `Tur` is left out. A zone controller has turbo as a fan speed, so `WdSpd` stays while the list has any mode.
+  - No vertical swing modes: `SwUpDn`. No horizontal swing modes: `SwingLfRig`.
+- Some props are never left out: `Pow`, which the zone feature maps to, and every prop in `ATTR_SENSORS_TO_PROP_MAP`, such as `CompressorFqy`. The temperature units are in no feature and no option, so they stay too.
 - Entry setup passes the list to `GreeDevice`. The config flow does not, so a device bound in the flow keeps every prop.
 - Detection does not use the list. The bind asks for the full poll list and prunes on what the device answered. Only after that does `apply_capabilities()` take the other props out of the poll list.
 - A second bind of the same object keeps the detection of the props outside the list, because it can no longer see them.
-- `GreeDevice.supports_property()` uses the list, and decides on the entities and on what is written. `GreeDevice.detects_property()` does not. The features field of the options form uses it, because Edit device reuses the running device to skip a bind. A feature the user turned off is still offered there.
-- A change of the features reloads the entry, which builds the device again with the new list.
+- `GreeDevice.supports_property()` uses the list, and decides on the entities and on what is written. `GreeDevice.detects_property()` does not. The options form uses it for the features field and the climate options, because Edit device reuses the running device to skip a bind. A feature the user turned off, or an option left empty, is still offered there.
+- A change of the features or the options reloads the entry, which builds the device again with the new list.
 - The beeper columns are only sent with the beeper feature. The three features Sleep, Smart Heat 8°C and Energy Saving turn each other off, but only the ones the device supports. So no column outside the list is sent. Some units do not answer a command that holds the beeper columns or `StHt` (issue 633).
 
 ## Availability

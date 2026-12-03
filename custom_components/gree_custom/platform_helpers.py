@@ -10,10 +10,18 @@ from .const import (
     ATTR_FEATURES_TO_PROP_MAP,
     ATTR_SENSORS_TO_PROP_MAP,
     CONF_DEVICE_OPTIONS,
+    CONF_FAN_MODES,
     CONF_FEATURES,
+    CONF_HVAC_MODES,
+    CONF_SWING_HORIZONTAL_MODES,
+    CONF_SWING_MODES,
     CONF_TO_PROP_FEATURE_MAP,
     DEFAULT_SUPPORTED_FEATURES,
+    GATTR_FEAT_AUXILIARY_HEAT,
     GATTR_FEAT_HUMIDITY,
+    GATTR_FEAT_QUIET_MODE,
+    GATTR_FEAT_TURBO,
+    GATTR_FEAT_XFAN,
 )
 from .entity import GreeEntityDescription
 
@@ -43,6 +51,23 @@ _NEVER_GATED_PROPS: frozenset[GreeProp] = frozenset(
 _GATED_PROPS: frozenset[GreeProp] = (
     frozenset(prop for props in _FEATURE_PROPS.values() for prop in props)
     - _NEVER_GATED_PROPS
+)
+
+# The target temperature props that only the climate entity writes. StTem and
+# StFahFlg stay: a zone has no climate entity and uses them for its own target.
+_TARGET_TEMPERATURE_PROPS: frozenset[GreeProp] = frozenset(
+    {
+        GreeProp.TARGET_TEMPERATURE_1,
+        GreeProp.TARGET_TEMPERATURE_BIT_1,
+        GreeProp.TARGET_TEMPERATURE_HALF_C,
+        GreeProp.TARGET_TEMPERATURE_TENTHS_C,
+    }
+)
+
+# Features whose entities read the operation mode: Humidity Control and
+# Auxiliary Heat are only available in some modes, and Auto X-Fan acts in Cool.
+_FEATURES_THAT_READ_THE_MODE: frozenset[str] = frozenset(
+    {GATTR_FEAT_HUMIDITY, GATTR_FEAT_AUXILIARY_HEAT, GATTR_FEAT_XFAN}
 )
 
 
@@ -99,9 +124,11 @@ def device_capabilities(device_config: Mapping[str, Any]) -> list[GreeProp]:
     """Return the props a device polls and writes, from its configured features.
 
     That is every prop, except the props of a feature the user did not turn
-    on. A prop that two features share is kept when either one is on.
+    on, and the props of a climate option that the user left empty. A prop
+    that two features share is kept when either one is on.
     """
-    configured_features: list[str] = device_config.get(CONF_DEVICE_OPTIONS, {}).get(
+    options: Mapping[str, Any] = device_config.get(CONF_DEVICE_OPTIONS, {})
+    configured_features: list[str] = options.get(
         CONF_FEATURES, DEFAULT_SUPPORTED_FEATURES
     )
 
@@ -111,4 +138,49 @@ def device_capabilities(device_config: Mapping[str, Any]) -> list[GreeProp]:
         for prop in _FEATURE_PROPS.get(feature, [])
     }
 
-    return [prop for prop in GreeProp if prop not in _GATED_PROPS or prop in wanted]
+    left_out = _climate_option_props_left_out(options, configured_features)
+
+    return [
+        prop
+        for prop in GreeProp
+        if (prop not in _GATED_PROPS or prop in wanted) and prop not in left_out
+    ]
+
+
+def _climate_option_props_left_out(
+    options: Mapping[str, Any], configured_features: list[str]
+) -> set[GreeProp]:
+    """Return the props of the climate options that the user left empty.
+
+    An option that is not set keeps its props: the climate entity then uses
+    its default list, which is never empty.
+    """
+    left_out: set[GreeProp] = set()
+
+    # Without HVAC modes there is no climate entity, so nothing sets the mode
+    # or the target temperature. Some features still read the mode, to know
+    # when they are available or when to act.
+    if CONF_HVAC_MODES in options and not options[CONF_HVAC_MODES]:
+        left_out |= _TARGET_TEMPERATURE_PROPS
+        if not set(configured_features) & _FEATURES_THAT_READ_THE_MODE:
+            left_out.add(GreeProp.OP_MODE)
+
+    if CONF_FAN_MODES in options:
+        fan_modes: list[str] = options[CONF_FAN_MODES]
+        if not fan_modes:
+            left_out.add(GreeProp.FAN_SPEED)
+        if GATTR_FEAT_QUIET_MODE not in fan_modes:
+            left_out.add(GreeProp.FEAT_QUIET_MODE)
+        if GATTR_FEAT_TURBO not in fan_modes:
+            left_out.add(GreeProp.FEAT_TURBO_MODE)
+
+    if CONF_SWING_MODES in options and not options[CONF_SWING_MODES]:
+        left_out.add(GreeProp.SWING_VERTICAL)
+
+    if (
+        CONF_SWING_HORIZONTAL_MODES in options
+        and not options[CONF_SWING_HORIZONTAL_MODES]
+    ):
+        left_out.add(GreeProp.SWING_HORIZONTAL)
+
+    return left_out

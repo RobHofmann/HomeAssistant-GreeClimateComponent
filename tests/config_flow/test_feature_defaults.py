@@ -20,7 +20,11 @@ from custom_components.gree_custom.aiogree.device import GreeDevice
 from custom_components.gree_custom.config_schema import setup_device_options_schema
 from custom_components.gree_custom.const import (
     CONF_DEVICE_OPTIONS,
+    CONF_FAN_MODES,
     CONF_FEATURES,
+    CONF_HVAC_MODES,
+    CONF_SWING_HORIZONTAL_MODES,
+    CONF_SWING_MODES,
     DEFAULT_SUPPORTED_FEATURES,
     GATTR_BEEPER,
     GATTR_COMPRESSOR_RUNNING,
@@ -212,3 +216,51 @@ async def test_edit_device_offers_a_feature_the_running_device_does_not_poll(
     assert GATTR_FEAT_ENERGY_SAVING in options
     assert GATTR_FEAT_UV_LAMP in options
     assert default == [GATTR_BEEPER]
+
+
+async def test_edit_device_offers_the_climate_options_the_device_does_not_poll(
+    hass: HomeAssistant,
+) -> None:
+    """Empty climate options leave their columns out of the poll.
+
+    Edit device must still offer those options, so the user can fill them again.
+    """
+    device_options = {
+        CONF_FEATURES: [],
+        CONF_HVAC_MODES: [],
+        CONF_FAN_MODES: [],
+        CONF_SWING_MODES: [],
+        CONF_SWING_HORIZONTAL_MODES: [],
+    }
+    device = GreeDevice(
+        name="Unit",
+        mac_addr="c03937a10001",
+        capabilities=device_capabilities({CONF_DEVICE_OPTIONS: device_options}),
+    )
+    device._process_new_state({prop.value: "1" for prop in POLLED_PROPS})  # noqa: SLF001
+    device._remove_unsupported_props()  # noqa: SLF001
+
+    for prop in (
+        GreeProp.OP_MODE,
+        GreeProp.FAN_SPEED,
+        GreeProp.FEAT_QUIET_MODE,
+        GreeProp.FEAT_TURBO_MODE,
+        GreeProp.SWING_VERTICAL,
+        GreeProp.SWING_HORIZONTAL,
+    ):
+        assert not device.supports_property(prop), prop
+
+    schema = setup_device_options_schema(hass, device, device_options)
+    fields = {str(key.schema): value for key, value in schema.schema.items()}
+
+    for option in (
+        CONF_HVAC_MODES,
+        CONF_FAN_MODES,
+        CONF_SWING_MODES,
+        CONF_SWING_HORIZONTAL_MODES,
+    ):
+        assert option in fields, option
+
+    fan_options = fields[CONF_FAN_MODES].config["options"]
+    assert "turbo" in fan_options
+    assert "quiet" in fan_options

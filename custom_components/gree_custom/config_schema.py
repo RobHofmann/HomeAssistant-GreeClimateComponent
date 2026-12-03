@@ -669,7 +669,10 @@ def setup_device_options_schema(  # noqa: C901
     # A zone has no climate entity, so the climate options mean nothing there.
     is_zone = device.device_type is DeviceType.ZONE
 
-    if device.supports_property(GreeProp.OP_MODE) and not is_zone:
+    # Detection, not support, for the climate options and the features below:
+    # Edit device can reuse the running device, which does not poll what the
+    # user left out.
+    if device.detects_property(GreeProp.OP_MODE) and not is_zone:
         schema.update(
             {
                 probatio.Optional(
@@ -692,7 +695,7 @@ def setup_device_options_schema(  # noqa: C901
     }
     valid_fan_modes: list[str] = []
     for prop, modes in fan_mapping.items():
-        if device.supports_property(prop) and not is_zone:
+        if device.detects_property(prop) and not is_zone:
             valid_fan_modes.extend(modes)
 
     if valid_fan_modes:
@@ -711,7 +714,7 @@ def setup_device_options_schema(  # noqa: C901
             }
         )
 
-    if device.supports_property(GreeProp.SWING_VERTICAL):
+    if device.detects_property(GreeProp.SWING_VERTICAL):
         schema.update(
             {
                 probatio.Optional(
@@ -727,7 +730,7 @@ def setup_device_options_schema(  # noqa: C901
             }
         )
 
-    if device.supports_property(GreeProp.SWING_HORIZONTAL):
+    if device.detects_property(GreeProp.SWING_HORIZONTAL):
         schema.update(
             {
                 probatio.Optional(

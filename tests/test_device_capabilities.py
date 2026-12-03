@@ -14,13 +14,22 @@ from custom_components.gree_custom.const import (
     ATTR_FEATURES_TO_PROP_MAP,
     ATTR_SENSORS_TO_PROP_MAP,
     CONF_DEVICE_OPTIONS,
+    CONF_FAN_MODES,
     CONF_FEATURES,
+    CONF_HVAC_MODES,
+    CONF_SWING_HORIZONTAL_MODES,
+    CONF_SWING_MODES,
+    DEFAULT_FAN_MODES,
     DEFAULT_SUPPORTED_FEATURES,
     GATTR_BEEPER,
     GATTR_COMPRESSOR_RUNNING,
+    GATTR_FEAT_AUXILIARY_HEAT,
     GATTR_FEAT_HUMIDITY,
     GATTR_FEAT_LIGHT,
+    GATTR_FEAT_QUIET_MODE,
     GATTR_FEAT_SENSOR_LIGHT,
+    GATTR_FEAT_TURBO,
+    GATTR_FEAT_XFAN,
     GATTR_ZONE,
 )
 from custom_components.gree_custom.platform_helpers import device_capabilities
@@ -155,3 +164,96 @@ def test_no_features_key_uses_the_default_features() -> None:
     assert GreeProp.FEATURE_HUMIDITY_CONTROL not in default
     assert GreeProp.FEATURE_HUMIDITY_TARGET not in default
     assert GreeProp.FEAT_AUXILIARY_HEAT not in default
+
+
+def options_capabilities(**options: object) -> set[GreeProp]:
+    """Return the capabilities of a device with these options and no feature on."""
+    return set(
+        device_capabilities({CONF_DEVICE_OPTIONS: {CONF_FEATURES: [], **options}})
+    )
+
+
+# The props that only the climate entity writes. StTem and StFahFlg are not
+# here: a zone uses them for its own target temperature.
+CLIMATE_TARGET_PROPS: set[GreeProp] = {
+    GreeProp.TARGET_TEMPERATURE_1,
+    GreeProp.TARGET_TEMPERATURE_BIT_1,
+    GreeProp.TARGET_TEMPERATURE_HALF_C,
+    GreeProp.TARGET_TEMPERATURE_TENTHS_C,
+}
+
+
+def test_no_hvac_modes_leaves_out_the_mode_and_the_target() -> None:
+    """Without HVAC modes there is no climate entity to set them."""
+    kept = options_capabilities(**{CONF_HVAC_MODES: []})
+
+    assert GreeProp.OP_MODE not in kept
+    assert not CLIMATE_TARGET_PROPS & kept
+    assert GreeProp.TARGET_TEMPERATURE_2 in kept
+    assert GreeProp.TARGET_TEMPERATURE_BIT_2 in kept
+    assert GreeProp.TARGET_TEMPERATURE_UNIT_1 in kept
+    assert GreeProp.POWER in kept
+
+
+def test_one_hvac_mode_keeps_the_mode_and_the_target() -> None:
+    """Off alone still makes a climate entity."""
+    kept = options_capabilities(**{CONF_HVAC_MODES: ["off"]})
+
+    assert GreeProp.OP_MODE in kept
+    assert kept >= CLIMATE_TARGET_PROPS
+
+
+def test_a_feature_that_reads_the_mode_keeps_it_without_hvac_modes() -> None:
+    """Humidity Control, Auxiliary Heat and Auto X-Fan act on the mode."""
+    for feature in (GATTR_FEAT_HUMIDITY, GATTR_FEAT_AUXILIARY_HEAT, GATTR_FEAT_XFAN):
+        kept = set(
+            device_capabilities(
+                {CONF_DEVICE_OPTIONS: {CONF_FEATURES: [feature], CONF_HVAC_MODES: []}}
+            )
+        )
+        assert GreeProp.OP_MODE in kept, feature
+        assert not CLIMATE_TARGET_PROPS & kept, feature
+
+
+def test_no_fan_modes_leaves_out_every_fan_column() -> None:
+    """Without fan modes, nothing sets the speed, Quiet or Turbo."""
+    kept = options_capabilities(**{CONF_FAN_MODES: []})
+
+    assert GreeProp.FAN_SPEED not in kept
+    assert GreeProp.FEAT_QUIET_MODE not in kept
+    assert GreeProp.FEAT_TURBO_MODE not in kept
+
+
+def test_quiet_and_turbo_follow_their_fan_mode() -> None:
+    """Quiet and Turbo have their own columns, so each one follows its mode."""
+    speeds_only = options_capabilities(**{CONF_FAN_MODES: DEFAULT_FAN_MODES})
+    assert GreeProp.FAN_SPEED in speeds_only
+    assert GreeProp.FEAT_QUIET_MODE not in speeds_only
+    assert GreeProp.FEAT_TURBO_MODE not in speeds_only
+
+    quiet = options_capabilities(**{CONF_FAN_MODES: [GATTR_FEAT_QUIET_MODE]})
+    assert GreeProp.FAN_SPEED in quiet
+    assert GreeProp.FEAT_QUIET_MODE in quiet
+    assert GreeProp.FEAT_TURBO_MODE not in quiet
+
+    # A zone controller has turbo as a fan speed, so WdSpd must stay
+    turbo = options_capabilities(**{CONF_FAN_MODES: [GATTR_FEAT_TURBO]})
+    assert GreeProp.FAN_SPEED in turbo
+    assert GreeProp.FEAT_TURBO_MODE in turbo
+    assert GreeProp.FEAT_QUIET_MODE not in turbo
+
+
+def test_no_swing_modes_leaves_out_each_swing_column() -> None:
+    """Each swing option has its own column."""
+    no_vertical = options_capabilities(**{CONF_SWING_MODES: []})
+    assert GreeProp.SWING_VERTICAL not in no_vertical
+    assert GreeProp.SWING_HORIZONTAL in no_vertical
+
+    no_horizontal = options_capabilities(**{CONF_SWING_HORIZONTAL_MODES: []})
+    assert GreeProp.SWING_HORIZONTAL not in no_horizontal
+    assert GreeProp.SWING_VERTICAL in no_horizontal
+
+
+def test_climate_options_that_are_not_set_keep_their_props() -> None:
+    """The climate entity uses its default lists then, which are never empty."""
+    assert options_capabilities() == capabilities([])

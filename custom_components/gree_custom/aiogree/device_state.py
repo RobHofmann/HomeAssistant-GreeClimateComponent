@@ -296,7 +296,7 @@ class DeviceState:
 
         if gated:
             _LOGGER.debug(
-                "[%s] Not polling %s, no configured feature needs them",
+                "[%s] Not polling %s, no configured feature or option needs them",
                 self._device_id,
                 [str(p) for p in gated],
             )
