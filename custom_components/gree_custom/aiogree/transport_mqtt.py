@@ -1,6 +1,7 @@
 """Handles MQTT connections."""
 
 import asyncio
+from collections.abc import Callable
 import contextlib
 import json
 import logging
@@ -66,6 +67,10 @@ class GreeMqttTransport(GreeBaseTransport):
 
         self._request_lock = asyncio.Lock()
         self._pending: asyncio.Future[str] | None = None
+        # The response topics that may complete the pending request, as
+        # lowercase segments, and the check of its content.
+        self._pending_topics: set[tuple[str, ...]] = set()
+        self._pending_is_reply: Callable[[str], bool] | None = None
 
     @override
     def __str__(self) -> str:
@@ -127,7 +132,7 @@ class GreeMqttTransport(GreeBaseTransport):
             self._receive_task.remove_done_callback(self._receive_task_done)
             self._receive_task = None
 
-        self._pending = None
+        self._clear_pending()
 
         self._connected = False
         _LOGGER.debug("Disconnected from MQTT broker")
@@ -178,11 +183,18 @@ class GreeMqttTransport(GreeBaseTransport):
         json_str: str,
         max_attempts: int | None = None,
         timeout: float | None = None,
+        mac_device: str | None = None,
+        is_reply: Callable[[str], bool] | None = None,
     ) -> str:
         """Publish one MQTT request and wait for its response.
 
         MQTT sends each request once, so max_attempts is accepted for API parity only.
         timeout overrides the transport's reply timeout for this one request.
+
+        All devices of the account share this connection, and the cloud often
+        answers late. So only a response on the topic of this device completes
+        the request, and a response that is_reply rejects is skipped as a copy
+        of an earlier reply. See docs/protocol.md, section Cloud.
         """
 
         if not self._connected or not self._client:
@@ -191,9 +203,10 @@ class GreeMqttTransport(GreeBaseTransport):
         async with self._request_lock:
             future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
             self._pending = future
+            self._pending_topics = _response_topics(mac_controller, mac_device)
+            self._pending_is_reply = is_reply
 
             try:
-                # Responses match 1:1 requests
                 await self._client.publish(
                     topic=f"request/{mac_controller}",
                     payload=json_str,
@@ -206,7 +219,43 @@ class GreeMqttTransport(GreeBaseTransport):
                 )
 
             finally:
-                self._pending = None
+                self._clear_pending()
+
+    def _clear_pending(self) -> None:
+        """Forget the pending request."""
+        self._pending = None
+        self._pending_topics = set()
+        self._pending_is_reply = None
+
+    def _complete_pending(self, topic: str, payload: str) -> None:
+        """Complete the pending request with a response, if it is its reply."""
+        pending = self._pending
+        if pending is None or pending.done():
+            _LOGGER.debug("Ignoring MQTT response on %s: no request is waiting", topic)
+            return
+
+        if _topic_segments(topic) not in self._pending_topics:
+            _LOGGER.debug(
+                "Ignoring MQTT response on %s: not the topic of the pending request",
+                topic,
+            )
+            return
+
+        if self._pending_is_reply is not None:
+            try:
+                is_reply = self._pending_is_reply(payload)
+            except Exception:  # noqa: BLE001
+                # Let the caller's own error handling judge the response.
+                is_reply = True
+
+            if not is_reply:
+                _LOGGER.debug(
+                    "Ignoring MQTT response on %s: a copy of an earlier reply",
+                    topic,
+                )
+                return
+
+        pending.set_result(payload)
 
     def _receive_task_done(self, task: asyncio.Task[None]) -> None:
         """Handle receive task completion."""
@@ -236,14 +285,10 @@ class GreeMqttTransport(GreeBaseTransport):
             _LOGGER.debug("Received MQTT Message with topic: %s", topic)
 
             #
-            # response/ completes pending request
+            # response/ completes the pending request, or is ignored
             #
-            if (
-                topic.startswith("response/")
-                and self._pending
-                and not self._pending.done()
-            ):
-                self._pending.set_result(payload)
+            if topic.startswith("response/"):
+                self._complete_pending(topic, payload)
                 continue
 
             #
@@ -263,3 +308,24 @@ class GreeMqttTransport(GreeBaseTransport):
     def cid(self) -> str:
         """MQTT client identifier used in request envelopes."""
         return self._cid
+
+
+def _topic_segments(topic: str) -> tuple[str, ...]:
+    """Split a topic into lowercase segments, for an exact match."""
+    return tuple(segment.lower() for segment in topic.split("/"))
+
+
+def _response_topics(
+    mac_controller: str, mac_device: str | None
+) -> set[tuple[str, ...]]:
+    """Return the topics a response to a request for this device may come on.
+
+    A plain unit answers on response/<controller>. A sub-unit answers on
+    response/<controller>/<device>. Which topic a sub-unit uses for each kind
+    of request is not verified, so response/<controller> is accepted for it
+    as well.
+    """
+    topics = {_topic_segments(f"response/{mac_controller}")}
+    if mac_device and mac_device.lower() != mac_controller.lower():
+        topics.add(_topic_segments(f"response/{mac_controller}/{mac_device}"))
+    return topics

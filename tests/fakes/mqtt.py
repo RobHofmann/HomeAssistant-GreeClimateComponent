@@ -187,4 +187,4 @@ class BrokerClient(FakeMqttClient):
 
         reply = device.handle(envelope)
         if reply is not None:
-            self.deliver(f"response/{mac}/app", json.dumps(reply))
+            self.deliver(f"response/{mac}", json.dumps(reply))
