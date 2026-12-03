@@ -352,8 +352,13 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         """Set the state of the Auto Display Light Feature."""
         self._feature_auto_light = value
 
-        # Immediately apply Light
-        desired_light = value if self.device.power_mode else False
+        # Only drive the device display light when Auto Display Light is on.
+        # Turning it off, or restoring False on startup, leaves the unit's
+        # display light as it is.
+        if not value:
+            return
+
+        desired_light = self.device.power_mode
         if self.device.feature_light != desired_light:
             self.device.set_feature_light(desired_light)
             self.hass.async_create_task(self._push_status_and_refresh())
@@ -367,9 +372,16 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         """Set the state of the Auto X-Fan Feature."""
         self._feature_auto_xfan = value
 
-        # Immediately apply X-Fan
-        if self.device.operation_mode == OperationMode.cool:
-            self.device.set_feature_xfan(value)
+        # Only drive X-Fan when Auto X-Fan is on. Turning it off, or restoring
+        # False on startup, leaves the unit's X-Fan as it is.
+        if not value:
+            return
+
+        if (
+            self.device.operation_mode == OperationMode.cool
+            and not self.device.feature_x_fan
+        ):
+            self.device.set_feature_xfan(True)
             self.hass.async_create_task(self._push_status_and_refresh())
 
     async def _push_status_and_refresh(self) -> None:

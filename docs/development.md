@@ -93,9 +93,10 @@ and says what to report.
 | `config_flow/test_reconfigure.py` | The reconfigure menu: finish at once, rediscover with and without new units, edit with and without a new bind, remove, a local-only entry, a VRF host change, closing the flow after a login |
 | `config_flow/test_registry_lookup.py` | `get_device_by_identifier` finds only the device of its own config entry |
 | `config_flow/test_compressor.py` | Compressor entities with and without compressor data and with and without the feature Compressor Running, disabled by default and in the Diagnostic category, the outdoor sensor of a new and an existing device, `hvac_action`, the repair issue `compressor_frequency_zero` |
+| `config_flow/test_auto_switches.py` | Auto Display Light and Auto X-Fan switches: restoring or turning them off leaves the unit's Display Light and X-Fan unchanged |
 | `config_flow/test_translations.py` | Every config flow key, exception and sensor name has a text in every language; every language has exactly the keys and placeholders of `en` |
 
-530 tests in all, protocol and config flow together (HA 2026.11.1, November 2026). The protocol tests cover about 94 percent of `aiogree/`.
+606 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
 One config flow test is a strict `xfail`: it shows a known defect and starts to
 fail as soon as the defect is fixed, so the marker gets removed with the fix.
 Check the coverage of the day with:
