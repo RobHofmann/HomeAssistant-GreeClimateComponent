@@ -1,0 +1,99 @@
+name: Link issue
+
+# Lets a maintainer link an issue to a pull request with a comment:
+#
+#   /link #123
+#
+# The workflow adds "Fixes #123" to the pull request description, so GitHub
+# shows the issue under "Development" and closes it on merge. Linking by hand
+# needs write access; this lets someone with the triage role do it too.
+#
+# Safety: an issue_comment workflow runs with this repository's token, also
+# for comments on pull requests from forks. So this workflow never checks out
+# or runs code, only acts for triage or higher, and only accepts a number.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: link-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  link:
+    name: Link issue
+    # Only comments on pull requests that start with /link.
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/link')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Link the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          # Passed through the environment, never put in the script itself,
+          # so the comment text cannot run as shell code.
+          COMMENT: ${{ github.event.comment.body }}
+        run: |
+          set -euo pipefail
+
+          reply() {
+            gh pr comment "$PR" --repo "$REPO" --body "$1"
+          }
+
+          # Only people with triage, write, maintain or admin on this repo.
+          # Anything else, an error included, is refused.
+          role=$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq '.role_name' 2>/dev/null || echo none)
+          case "$role" in
+            admin|maintain|write|triage) ;;
+            *)
+              echo "Refused: $ACTOR has role '$role'."
+              exit 0
+              ;;
+          esac
+
+          # Exactly "/link 123" or "/link #123" on the first line.
+          first_line=$(printf '%s\n' "$COMMENT" | head -n 1 | tr -d '\r')
+          if [[ ! "$first_line" =~ ^/link[[:space:]]+#?([0-9]{1,7})[[:space:]]*$ ]]; then
+            reply "Use \`/link #<issue number>\`, for example \`/link #123\`."
+            exit 0
+          fi
+          issue="${BASH_REMATCH[1]}"
+
+          # The number must be an issue in this repository, not a pull request.
+          if ! kind=$(gh api "repos/$REPO/issues/$issue" --jq 'if .pull_request then "pr" else "issue" end' 2>/dev/null); then
+            reply "#$issue is not an issue in this repository."
+            exit 0
+          fi
+          if [ "$kind" != "issue" ]; then
+            reply "#$issue is a pull request, not an issue."
+            exit 0
+          fi
+
+          pr_json=$(gh api "repos/$REPO/pulls/$PR")
+          body=$(jq -r '.body // ""' <<<"$pr_json")
+          base=$(jq -r '.base.ref' <<<"$pr_json")
+          default=$(gh api "repos/$REPO" --jq '.default_branch')
+
+          if grep -qiE "(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]+#$issue([^0-9]|$)" <<<"$body"; then
+            reply "#$issue is already linked."
+            exit 0
+          fi
+
+          if [ -n "$body" ]; then
+            new_body=$(printf '%s\n\nFixes #%s\n' "$body" "$issue")
+          else
+            new_body=$(printf 'Fixes #%s\n' "$issue")
+          fi
+          gh api -X PATCH "repos/$REPO/pulls/$PR" -f body="$new_body" >/dev/null
+
+          if [ "$base" = "$default" ]; then
+            reply "Linked #$issue on request of \`$ACTOR\`. It closes when this pull request is merged."
+          else
+            reply "Added \`Fixes #$issue\` on request of \`$ACTOR\`. This pull request targets \`$base\`, not \`$default\`, so GitHub does not link or close the issue by itself. Link it by hand under Development."
+          fi

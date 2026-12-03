@@ -287,3 +287,25 @@ Ruff is pinned to one exact version, in `lint.yml` and in `requirements_test.txt
 
 CI does not run pylint or mypy. They need the Home Assistant core checkout in
 `.ha-core`, which only the devcontainer has. Run both yourself before you push.
+
+## Link an issue to a pull request
+
+Write `/link #123` as a comment on a pull request. `link-issue.yml` then adds
+`Fixes #123` to the description, so GitHub shows the issue under
+"Development" and closes it when the pull request is merged into `master`.
+Linking by hand needs write access; this command also works for the triage
+role, so a reviewer can link an issue on someone else's pull request.
+
+- Only people with the triage role or higher can use it. For anyone else the
+  workflow does nothing and does not reply.
+- The first line must be exactly `/link 123` or `/link #123`. The number must
+  be an open or closed issue in this repository, not a pull request.
+- The workflow replies with what it did. For a pull request into another
+  branch than `master` it still adds the line, but GitHub does not link or
+  close the issue by itself. Link it by hand under "Development".
+- To remove the link, edit the description and delete the `Fixes` line.
+  Only the author and people with write access can do that.
+
+The workflow never checks out or runs code from the pull request, because an
+`issue_comment` workflow runs with this repository's token, also on pull
+requests from forks.
