@@ -849,7 +849,7 @@ def setup_device_options_schema(  # noqa: C901
     )
 
     # On the ducted unit of a zone controller it is for all of its zones
-    if offers_setpoint_memory(device):
+    if offers_setpoint_memory(device, detected=True):
         schema.update(
             {
                 probatio.Required(

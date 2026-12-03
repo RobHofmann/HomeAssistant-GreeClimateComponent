@@ -24,10 +24,13 @@ from custom_components.gree_custom.const import (
     GATTR_BEEPER,
     GATTR_COMPRESSOR_RUNNING,
     GATTR_FEAT_AUXILIARY_HEAT,
+    GATTR_FEAT_ENERGY_SAVING,
     GATTR_FEAT_HUMIDITY,
     GATTR_FEAT_LIGHT,
     GATTR_FEAT_QUIET_MODE,
     GATTR_FEAT_SENSOR_LIGHT,
+    GATTR_FEAT_SLEEP_MODE,
+    GATTR_FEAT_SMART_HEAT_8C,
     GATTR_FEAT_TURBO,
     GATTR_FEAT_XFAN,
     GATTR_ZONE,
@@ -204,8 +207,15 @@ def test_one_hvac_mode_keeps_the_mode_and_the_target() -> None:
 
 
 def test_a_feature_that_reads_the_mode_keeps_it_without_hvac_modes() -> None:
-    """Humidity Control, Auxiliary Heat and Auto X-Fan act on the mode."""
-    for feature in (GATTR_FEAT_HUMIDITY, GATTR_FEAT_AUXILIARY_HEAT, GATTR_FEAT_XFAN):
+    """These features check the mode before they turn on, or act on it."""
+    for feature in (
+        GATTR_FEAT_HUMIDITY,
+        GATTR_FEAT_AUXILIARY_HEAT,
+        GATTR_FEAT_XFAN,
+        GATTR_FEAT_SLEEP_MODE,
+        GATTR_FEAT_SMART_HEAT_8C,
+        GATTR_FEAT_ENERGY_SAVING,
+    ):
         kept = set(
             device_capabilities(
                 {CONF_DEVICE_OPTIONS: {CONF_FEATURES: [feature], CONF_HVAC_MODES: []}}

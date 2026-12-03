@@ -18,8 +18,11 @@ from .const import (
     CONF_TO_PROP_FEATURE_MAP,
     DEFAULT_SUPPORTED_FEATURES,
     GATTR_FEAT_AUXILIARY_HEAT,
+    GATTR_FEAT_ENERGY_SAVING,
     GATTR_FEAT_HUMIDITY,
     GATTR_FEAT_QUIET_MODE,
+    GATTR_FEAT_SLEEP_MODE,
+    GATTR_FEAT_SMART_HEAT_8C,
     GATTR_FEAT_TURBO,
     GATTR_FEAT_XFAN,
 )
@@ -64,10 +67,18 @@ _TARGET_TEMPERATURE_PROPS: frozenset[GreeProp] = frozenset(
     }
 )
 
-# Features whose entities read the operation mode: Humidity Control and
+# Features that read the operation mode. Sleep, Smart Heat 8C, Energy Saving
+# and Humidity Control refuse to turn on in the wrong mode, Humidity Control and
 # Auxiliary Heat are only available in some modes, and Auto X-Fan acts in Cool.
 _FEATURES_THAT_READ_THE_MODE: frozenset[str] = frozenset(
-    {GATTR_FEAT_HUMIDITY, GATTR_FEAT_AUXILIARY_HEAT, GATTR_FEAT_XFAN}
+    {
+        GATTR_FEAT_HUMIDITY,
+        GATTR_FEAT_AUXILIARY_HEAT,
+        GATTR_FEAT_XFAN,
+        GATTR_FEAT_SLEEP_MODE,
+        GATTR_FEAT_SMART_HEAT_8C,
+        GATTR_FEAT_ENERGY_SAVING,
+    }
 )
 
 

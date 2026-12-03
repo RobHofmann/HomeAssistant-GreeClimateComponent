@@ -23,6 +23,7 @@ from custom_components.gree_custom.const import (
     CONF_FAN_MODES,
     CONF_FEATURES,
     CONF_HVAC_MODES,
+    CONF_SETPOINT_MEMORY,
     CONF_SWING_HORIZONTAL_MODES,
     CONF_SWING_MODES,
     DEFAULT_SUPPORTED_FEATURES,
@@ -258,6 +259,7 @@ async def test_edit_device_offers_the_climate_options_the_device_does_not_poll(
         CONF_FAN_MODES,
         CONF_SWING_MODES,
         CONF_SWING_HORIZONTAL_MODES,
+        CONF_SETPOINT_MEMORY,
     ):
         assert option in fields, option
 
