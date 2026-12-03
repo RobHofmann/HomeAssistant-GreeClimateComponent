@@ -127,3 +127,25 @@ async def test_a_unit_with_elcen_only_creates_sensor_and_accepts_push(
     updated = hass.states.get(entity_id)
     assert updated is not None
     assert updated.state == "290.8"
+
+    # Reload the entry without a new ElcAll push: RestoreSensor keeps 290.8
+    # instead of dropping back to unknown, and a later push replaces it.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    restored = hass.states.get(entity_id)
+    assert restored is not None
+    assert restored.state == "290.8"
+
+    reloaded_coordinator = coordinator_of(entry)
+    reloaded_coordinator.device._device_pushed_status(  # noqa: SLF001
+        {GreeProp.SENSOR_ENERGY_TOTAL.value: "2912"}
+    )
+    reloaded_coordinator._device_pushed_status(  # noqa: SLF001
+        {GreeProp.SENSOR_ENERGY_TOTAL.value: "2912"}
+    )
+    await hass.async_block_till_done()
+
+    after_push = hass.states.get(entity_id)
+    assert after_push is not None
+    assert after_push.state == "291.2"

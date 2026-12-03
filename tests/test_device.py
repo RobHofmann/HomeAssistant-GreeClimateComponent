@@ -1849,7 +1849,6 @@ def test_auxiliary_heat_is_asked_only_once_in_a_full_sweep() -> None:
     assert "AssHt" not in {prop.value for prop in OtherProps}
 
 
-<<<<<<< HEAD
 #
 # Capabilities: what the configured features need
 #

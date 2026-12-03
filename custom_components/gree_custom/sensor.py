@@ -7,8 +7,8 @@ import logging
 from typing import override
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
-    SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
 )
@@ -21,7 +21,6 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.typing import StateType
 
 from .aiogree.device import GreeDevice
@@ -176,14 +175,21 @@ async def async_setup_entry(
         )
 
         entities.extend(
-            GreeSensor(description, coordinator, False, coordinator.check_availability)
+            GreeSensor(
+                description,
+                coordinator,
+                # Energy (ElcAll) can arrive only via periodic MQTT pushes, so
+                # restore the last Home Assistant value across restarts.
+                description.key == GATTR_ENERGY,
+                coordinator.check_availability,
+            )
             for description in descriptions
         )
 
     async_add_entities(entities)
 
 
-class GreeSensor(GreeEntity, SensorEntity, RestoreEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
+class GreeSensor(GreeEntity, RestoreSensor):  # pyright: ignore[reportIncompatibleVariableOverride]
     """A Gree Sensor."""
 
     entity_description: GreeSensorDescription
@@ -209,25 +215,36 @@ class GreeSensor(GreeEntity, SensorEntity, RestoreEntity):  # pyright: ignore[re
     @override
     def native_value(self) -> StateType | date | datetime | Decimal:
         """Return the state of the sensor."""
-        return self.entity_description.value_func(self.device)
+        value = self.entity_description.value_func(self.device)
+        if value is not None:
+            return value
+        return self._attr_native_value if self.restore_state else None
 
     @override
     async def async_added_to_hass(self) -> None:
         """Handle entity which will be added."""
         await super().async_added_to_hass()
-        # Restore last HA state to device if applicable
-        if self.restore_state:
-            last_state = await self.async_get_last_state()
-            if last_state is not None:
-                _LOGGER.debug(
-                    "Restoring state for %s: %s", self.unique_id, last_state.state
+        if not self.restore_state:
+            return
+
+        last_data = await self.async_get_last_sensor_data()
+        if last_data is not None and isinstance(
+            last_data.native_value, int | float | Decimal
+        ):
+            self._attr_native_value = float(last_data.native_value)
+            return
+
+        last_state = await self.async_get_last_state()
+        if last_state is not None and last_state.state not in (
+            None,
+            "unknown",
+            "unavailable",
+        ):
+            try:
+                self._attr_native_value = float(last_state.state)
+            except ValueError as err:
+                _LOGGER.error(
+                    "Failed to restore state for %s: %s",
+                    self.entity_id,
+                    repr(err),
                 )
-                if last_state.state not in (None, "unknown", "unavailable"):
-                    try:
-                        self._attr_native_value = float(last_state.state)
-                    except ValueError as err:
-                        _LOGGER.error(
-                            "Failed to restore state for %s: %s",
-                            self.entity_id,
-                            repr(err),
-                        )
