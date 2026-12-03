@@ -16,6 +16,10 @@ from .const import HELD_VALUE_TTL
 
 _LOGGER = logging.getLogger(__name__)
 
+# Props that are only written, never read: the beeper. A device never reports
+# them, so they count as detected on every device.
+WRITE_ONLY_PROPS: frozenset[GreeProp] = frozenset(GreeProp) - frozenset(POLLED_PROPS)
+
 
 class DeviceState:
     """Represents the local state of a Gree device."""
@@ -30,7 +34,8 @@ class DeviceState:
 
         Args:
             device_id: Name of the device in log lines
-            capabilities: The props this device may be told to change
+            capabilities: The props the configured features need. Only these
+                are polled and written after the bind, see apply_capabilities.
             clock: Source of monotonic seconds for the held values. Tests pass
                 their own so they do not have to wait.
 
@@ -50,6 +55,10 @@ class DeviceState:
 
         # Poll everything but beeper
         self._props_to_poll: tuple[GreeProp, ...] = POLLED_PROPS
+
+        # What the device answered at bind, whatever the capabilities. None
+        # until the first bind is done, see apply_capabilities.
+        self._detected: frozenset[GreeProp] | None = None
 
     #
     # State access
@@ -222,17 +231,26 @@ class DeviceState:
     #
 
     def supports(self, prop: GreeProp) -> bool:
-        """Validate that a property exists in the state.
+        """Return True if the prop can be read and written on this device.
 
-        We consider a property as unsupported if it is not present in the raw state list
-        This assumes that the full state is updated at least once before this method is called
-
-        Beeper is always returned as supported.
+        That is a prop the device reported and that is in the capabilities.
+        This assumes that the full state is updated at least once before this
+        method is called. The beeper is never reported, so it only needs the
+        capabilities.
         """
-        return (prop in self._raw and prop in self._capabilities) or prop in (
-            GreeProp.BEEPER,
-            GreeProp.BEEPER_NEW,
+        return prop in self._capabilities and (
+            prop in self._raw or prop in WRITE_ONLY_PROPS
         )
+
+    def detects(self, prop: GreeProp) -> bool:
+        """Return True if the device answered the prop at bind.
+
+        Unlike supports(), this ignores the capabilities. Before the first
+        bind is done it falls back to what was reported so far.
+        """
+        if self._detected is None:
+            return prop in self._raw or prop in WRITE_ONLY_PROPS
+        return prop in self._detected
 
     def remove(self, prop: GreeProp) -> None:
         """Remove a property from being polled."""
@@ -252,9 +270,36 @@ class DeviceState:
         # with an empty string, or nothing at all
         # If that is the case, _state_raw should not contain that property
         # In case it still has it, we remove it here as well
+        # Check raw only, not supports(): the capabilities must not change
+        # what is detected. They are applied later, in apply_capabilities.
         for p in self._props_to_poll:
-            if not self.supports(p):
+            if p not in self._raw:
                 self.remove(p)
+
+    def apply_capabilities(self) -> None:
+        """Record what the device answered, then poll only the capabilities.
+
+        Call it at the end of the pruning of a bind, so the detected set is
+        complete and holds only the columns that are kept.
+        """
+        detected = set(self._props_to_poll) | WRITE_ONLY_PROPS
+        if self._detected is not None:
+            # A later bind of the same object only polls the gated list, so it
+            # cannot see the props outside the capabilities. Keep what the
+            # first bind found for those.
+            detected |= self._detected - self._capabilities
+        self._detected = frozenset(detected)
+
+        gated = [p for p in self._props_to_poll if p not in self._capabilities]
+        for prop in gated:
+            self.remove(prop)
+
+        if gated:
+            _LOGGER.debug(
+                "[%s] Not polling %s, no configured feature or option needs them",
+                self._device_id,
+                [str(p) for p in gated],
+            )
 
     def invalidate_missing_property_group(
         self, props: list[GreeProp], missing_value: int = 0

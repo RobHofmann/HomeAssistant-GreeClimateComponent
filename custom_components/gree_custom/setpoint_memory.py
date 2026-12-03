@@ -20,17 +20,21 @@ from .const import UNITS_GREE_TO_HA
 type SetpointMemoryData = dict[str, dict[str, dict[str, Any]]]
 
 
-def offers_setpoint_memory(device: GreeDevice) -> bool:
+def offers_setpoint_memory(device: GreeDevice, *, detected: bool = False) -> bool:
     """Return True if the setpoint_memory option is for this device.
 
     A unit with a target temperature of its own has it, and so has the ducted
-    unit of a zone controller, for all of its zones.
+    unit of a zone controller, for all of its zones. With ``detected``, a
+    target temperature that the device answered at bind is enough, also when
+    the device does not poll it: the options form uses that.
     """
     if device.device_type is DeviceType.ZONE_CONTROLLER:
         return True
-    return device.device_type is not DeviceType.ZONE and device.supports_property(
-        GreeProp.TARGET_TEMPERATURE_1
-    )
+    if device.device_type is DeviceType.ZONE:
+        return False
+    if detected:
+        return device.detects_property(GreeProp.TARGET_TEMPERATURE_1)
+    return device.supports_property(GreeProp.TARGET_TEMPERATURE_1)
 
 
 class SetpointMemory:
