@@ -121,7 +121,7 @@ A transport binds once per controller MAC, not once per device. It keeps the res
 
 ### One socket per request
 
-A VRF gateway can answer only the first request it gets from a client port. Seen in issue 545: on a new socket the gateway answered in about 25 ms, and the next request on the same socket never got an answer. So `GreeUdpTransport.request()` closes its socket after every answer, and the next request opens a new one with a new port. The 4.x line did the same. Before this, every second request waited for the full timeout and was then sent again. The sub-units of one gateway share one transport, so they waited for each other and polls ran late. The column probe at bind was fooled too: it measured the socket, not the unit.
+A VRF gateway can answer only the first request it gets from a client port. Seen in issue 545: on a new socket the gateway answered in about 25 ms, and the next request on the same socket never got an answer. So `GreeUdpTransport.request()` closes its socket after every answer, and the next request opens a new one with a new port. The 4.x line did the same. Before this, every second request waited for the full timeout and was then sent again. The sub-units of one gateway share one transport, so they waited for each other and polls ran late. The column probe at bind was fooled too: it measured the socket, not the unit. The normal open and close of a socket per request writes no log line, so a debug log is not filled on every poll. Only a reset after an error, an IP change or a disconnect logs `Resetting stream`.
 
 ### The sub-device list request
 

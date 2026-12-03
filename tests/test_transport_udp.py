@@ -19,6 +19,7 @@ from aiogree.errors import GreeConnectionError, GreeProtocolError
 from aiogree.transport_udp import GreeUdpTransport
 import pytest
 
+from .conftest import RecordingHandler
 from .fakes.device import DEFAULT_MAC, DEFAULT_SESSION_KEY, FakeGreeDevice
 
 
@@ -316,3 +317,24 @@ async def test_a_gateway_that_answers_once_per_port() -> None:
 
     assert len(device.requests) == 3
     assert len(device.ports_seen) == 3
+
+
+async def test_a_good_poll_writes_no_stream_log(
+    device: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """A new socket per request must not fill the debug log on each poll."""
+    transport = GreeUdpTransport(device.host, device.port, max_retries=1, timeout=0.5)
+
+    try:
+        for _ in range(3):
+            await get_power(transport)
+    finally:
+        await transport.disconnect()
+
+    stream_lines = [
+        record.getMessage()
+        for record in gree_logs.records
+        if record.name == "aiogree.transport_udp"
+    ]
+    # Only disconnect() logs, once
+    assert stream_lines == [f"Resetting stream for {device.host}"]
