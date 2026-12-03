@@ -109,3 +109,44 @@ async def test_turning_auto_display_light_on_and_off(
     assert commands == []
     assert unit.values[GreeProp.FEAT_LIGHT.value] == 1
     assert hass.states.get(light_id).state == "on"  # type: ignore[union-attr]
+
+
+async def test_turning_auto_xfan_on_and_off(hass: HomeAssistant, gree: GreeEnv) -> None:
+    """Turning Auto X-Fan on in Cool turns X-Fan on; turning it off leaves X-Fan alone."""
+    unit = gree.devices[MAC_A]
+    unit.values.update(
+        {
+            GreeProp.POWER.value: 1,
+            GreeProp.OP_MODE.value: OperationMode.cool.value,
+            GreeProp.FEAT_XFAN.value: 0,
+        }
+    )
+    host = await gree.start_udp(unit)
+    await add_entry(
+        hass,
+        ["local"],
+        [MAC_A],
+        [host],
+        options={MAC_A: {CONF_RESTORE_STATES: False}},
+    )
+
+    xfan_id = entity_id_for(hass, GATTR_FEAT_XFAN)
+    auto_xfan_id = entity_id_for(hass, ATTR_AUTO_XFAN)
+
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": auto_xfan_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert unit.values[GreeProp.FEAT_XFAN.value] == 1
+    assert hass.states.get(xfan_id).state == "on"  # type: ignore[union-attr]
+
+    unit.reset_record()
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": auto_xfan_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+    commands = [pack for pack in unit.packs if pack.get("t") == "cmd"]
+    assert commands == []
+    assert unit.values[GreeProp.FEAT_XFAN.value] == 1
+    assert hass.states.get(xfan_id).state == "on"  # type: ignore[union-attr]

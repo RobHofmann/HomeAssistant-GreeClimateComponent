@@ -379,7 +379,7 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
 
         if (
             self.device.operation_mode == OperationMode.cool
-            and not self.device.feature_xfan
+            and not self.device.feature_x_fan
         ):
             self.device.set_feature_xfan(True)
             self.hass.async_create_task(self._push_status_and_refresh())
