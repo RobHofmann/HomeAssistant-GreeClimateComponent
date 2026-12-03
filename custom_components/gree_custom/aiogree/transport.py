@@ -86,6 +86,8 @@ class GreeBaseTransport(ABC):
     """Base transport interface."""
 
     batch_support: bool = False
+    # A bind that fails with the given version tries V1 and V2 in turn.
+    bind_fallback: bool = True
 
     def __init__(self) -> None:
         """Init transport."""

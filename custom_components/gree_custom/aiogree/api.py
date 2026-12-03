@@ -942,6 +942,23 @@ def _create_payload(
     return payload
 
 
+def _bind_ciphers(
+    version: EncryptionVersion | None, fallback: bool
+) -> list[CipherBase]:
+    """Return the ciphers a bind tries, in order.
+
+    The given version comes first. With fallback, V1 and V2 follow. Without
+    it, V1 is the only one when no version is given.
+    """
+    ciphers = [get_cipher(version)] if version is not None else []
+    if fallback:
+        ciphers.append(get_cipher(EncryptionVersion.V1))
+        ciphers.append(get_cipher(EncryptionVersion.V2))
+    elif not ciphers:
+        ciphers.append(get_cipher(EncryptionVersion.V1))
+    return ciphers
+
+
 async def gree_try_bind(
     mac_addr_controller: str,
     uid: int,
@@ -954,7 +971,8 @@ async def gree_try_bind(
 
     Attempts binding using the provided encryption version and/or key when
     available. If binding fails, falls back to the default encryption
-    versions.
+    versions. A transport without bind_fallback (MQTT) tries only the
+    provided version, or V1 when none is given.
 
     Args:
         mac_addr_controller: The MAC address of the device that controls the sub devices
@@ -976,10 +994,9 @@ async def gree_try_bind(
     has_key = key is not None and bool(key.strip())
     redacted_key = redact_str(key)
 
-    ciphers: list[CipherBase] = []
+    ciphers = _bind_ciphers(version, transport.bind_fallback)
 
     if has_version:
-        ciphers.append(get_cipher(version))
         if has_key:
             _LOGGER.info(
                 "[%s] Trying to perform binding. Prefer provided version (%s) and key (%s)",
@@ -1001,13 +1018,10 @@ async def gree_try_bind(
         )
     else:
         _LOGGER.info(
-            "[%s] Trying to perform binding. Testing both versions with generic keys",
+            "[%s] Trying to perform binding. Testing versions %s with generic keys",
             transport,
+            [int(cipher.version) for cipher in ciphers],
         )
-
-    # Fallback to both default ciphers
-    ciphers.append(get_cipher(EncryptionVersion.V1))
-    ciphers.append(get_cipher(EncryptionVersion.V2))
 
     for cipher in ciphers:
         _LOGGER.debug(

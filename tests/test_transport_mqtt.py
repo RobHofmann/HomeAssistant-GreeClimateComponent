@@ -16,10 +16,11 @@ import json
 from typing import Any
 
 from aiogree import transport_mqtt
+from aiogree.api import gree_try_bind
 from aiogree.cipher import EncryptionVersion, get_cipher
 from aiogree.cloud_api import GreeRegion
-from aiogree.errors import GreeRuntimeError
-from aiogree.helpers import gree_encrypt_pack
+from aiogree.errors import GreeBindingError, GreeRuntimeError
+from aiogree.helpers import gree_decrypt_pack, gree_encrypt_pack
 from aiogree.transport import make_reply_check
 from aiogree.transport_mqtt import MQTT_SERVERS, GreeMqttTransport
 import pytest
@@ -154,6 +155,27 @@ async def test_a_request_is_published_and_waits_for_its_response(
     broker().deliver(f"response/{MAC}", '{"t":"dat"}')
 
     assert await task == '{"t":"dat"}'
+
+
+@pytest.mark.parametrize(
+    "version", [None, EncryptionVersion.V1], ids=["auto", "v1-given"]
+)
+async def test_a_cloud_bind_tries_v1_once(
+    transport: GreeMqttTransport, version: EncryptionVersion | None
+) -> None:
+    """The relay server uses V1 for every unit, so V2 would only cost a timeout.
+
+    Issue 622: a late V1 reply also failed the V2 attempt that waited for it.
+    """
+    await add(transport)
+
+    with pytest.raises(GreeBindingError):
+        await gree_try_bind(MAC, 0, version, None, transport)
+
+    assert [topic for topic, _ in broker().published] == [f"request/{MAC}"]
+    envelope = json.loads(broker().published[0][1])
+    assert "tag" not in envelope
+    assert gree_decrypt_pack(envelope, CIPHER)["pack"]["t"] == "bind"
 
 
 async def wait_for_reply(

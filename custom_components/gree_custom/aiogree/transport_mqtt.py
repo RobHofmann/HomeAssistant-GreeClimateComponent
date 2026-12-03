@@ -47,6 +47,9 @@ class GreeMqttTransport(GreeBaseTransport):
     """MQTT transport."""
 
     batch_support = True
+    # The bind goes to the Gree relay server, which uses V1 for every unit.
+    # Another version only costs a timeout, see docs/protocol.md.
+    bind_fallback = False
 
     def __init__(
         self,
