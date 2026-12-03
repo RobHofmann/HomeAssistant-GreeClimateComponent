@@ -12,8 +12,9 @@ up with a wrong limit that stays until the next rebind.
 # A test takes a fixture as an argument with the same name. That is the
 # pytest pattern, not shadowing.
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 import logging
+from typing import override
 
 from aiogree import device_api_client
 from aiogree.api import POLLED_PROPS, GreeProp, gree_try_bind
@@ -577,6 +578,49 @@ async def test_polling_a_bound_sub_unit_does_not_bind_again() -> None:
 
     assert bind_requests(gateway) == 0
     assert [pack["mac"] for pack in gateway.packs] == sub_macs
+
+
+class DeviceRecordingTransport(FakePushTransport):
+    """Remember the device MAC that each request names."""
+
+    def __init__(self, device: FakeGreeDevice) -> None:
+        """Wrap a fake device and start an empty record."""
+        super().__init__(device)
+        self.mac_devices: list[str | None] = []
+
+    @override
+    async def request(
+        self,
+        mac_controller: str,
+        json_str: str,
+        max_attempts: int | None = None,
+        timeout: float | None = None,
+        mac_device: str | None = None,
+        is_reply: Callable[[str], bool] | None = None,
+    ) -> str:
+        """Record the device MAC, then answer like the plain fake."""
+        self.mac_devices.append(mac_device)
+        return await super().request(
+            mac_controller, json_str, max_attempts, timeout, mac_device, is_reply
+        )
+
+
+async def test_the_bind_of_a_sub_unit_names_the_sub_unit() -> None:
+    """The bind goes to the gateway but names the sub-unit (issue 622).
+
+    Over MQTT a sub-unit may get the bind reply on its own topic, so the
+    transport must know which device asked.
+    """
+    gateway = FakeVrfGateway()
+    sub_mac = sub_device_macs(GATEWAY_MAC, 1)[0]
+    transport = DeviceRecordingTransport(gateway)
+    client = DeviceApiClient(mac=sub_mac, userid=0)
+    await client.set_transport(transport)
+
+    await client.bind(gateway.mac)
+
+    assert bind_requests(gateway) == 1
+    assert transport.mac_devices[0] == sub_mac
 
 
 async def test_a_forced_rebind_gives_every_sub_unit_the_new_key() -> None:
