@@ -786,7 +786,7 @@ def setup_device_options_schema(  # noqa: C901
     # Only for a unit that answers a half degree column: TemRec, StFahFlg,
     # Add0.5 or Add0.1. Answering is no proof of support, so it stays a choice.
     # On by default for a zone, see GreeDevice.default_half_degrees.
-    if device.supports_half_degrees:
+    if device.detects_half_degrees:
         schema.update(
             {
                 probatio.Required(

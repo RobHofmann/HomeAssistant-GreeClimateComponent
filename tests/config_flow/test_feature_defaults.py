@@ -22,6 +22,7 @@ from custom_components.gree_custom.const import (
     CONF_DEVICE_OPTIONS,
     CONF_FAN_MODES,
     CONF_FEATURES,
+    CONF_HALF_DEGREES,
     CONF_HVAC_MODES,
     CONF_SETPOINT_MEMORY,
     CONF_SWING_HORIZONTAL_MODES,
@@ -266,3 +267,39 @@ async def test_edit_device_offers_the_climate_options_the_device_does_not_poll(
     fan_options = fields[CONF_FAN_MODES].config["options"]
     assert "turbo" in fan_options
     assert "quiet" in fan_options
+
+
+async def test_edit_device_offers_half_degrees_the_device_does_not_poll(
+    hass: HomeAssistant,
+) -> None:
+    """With half degrees off, Add0.5 and Add0.1 are not polled.
+
+    On a unit without TemRec these are its only half degree columns. Edit
+    device must still offer the option, so the user can turn it on again.
+    """
+    device_options = {CONF_FEATURES: [], CONF_HALF_DEGREES: False}
+    device = GreeDevice(
+        name="Unit",
+        mac_addr="c03937a10001",
+        capabilities=device_capabilities({CONF_DEVICE_OPTIONS: device_options}),
+    )
+    device._process_new_state(  # noqa: SLF001
+        {
+            prop.value: "1"
+            for prop in POLLED_PROPS
+            if prop
+            not in (
+                GreeProp.TARGET_TEMPERATURE_BIT_1,
+                GreeProp.TARGET_TEMPERATURE_BIT_2,
+            )
+        }
+    )
+    device._remove_unsupported_props()  # noqa: SLF001
+
+    assert not device.supports_half_degrees
+    assert device.detects_half_degrees
+
+    schema = setup_device_options_schema(hass, device, device_options)
+    fields = {str(key.schema) for key in schema.schema}
+
+    assert CONF_HALF_DEGREES in fields

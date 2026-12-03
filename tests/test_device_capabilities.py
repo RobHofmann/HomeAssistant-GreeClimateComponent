@@ -16,6 +16,7 @@ from custom_components.gree_custom.const import (
     CONF_DEVICE_OPTIONS,
     CONF_FAN_MODES,
     CONF_FEATURES,
+    CONF_HALF_DEGREES,
     CONF_HVAC_MODES,
     CONF_SWING_HORIZONTAL_MODES,
     CONF_SWING_MODES,
@@ -267,3 +268,23 @@ def test_no_swing_modes_leaves_out_each_swing_column() -> None:
 def test_climate_options_that_are_not_set_keep_their_props() -> None:
     """The climate entity uses its default lists then, which are never empty."""
     assert options_capabilities() == capabilities([])
+
+
+def test_half_degrees_off_leaves_out_add05_and_add01() -> None:
+    """Add0.5 and Add0.1 only carry half degrees Celsius.
+
+    TemRec stays, because it is also the bit for whole degrees Fahrenheit.
+    """
+    kept = options_capabilities(**{CONF_HALF_DEGREES: False})
+
+    assert GreeProp.TARGET_TEMPERATURE_HALF_C not in kept
+    assert GreeProp.TARGET_TEMPERATURE_TENTHS_C not in kept
+    assert GreeProp.TARGET_TEMPERATURE_BIT_1 in kept
+    assert GreeProp.TARGET_TEMPERATURE_1 in kept
+
+
+def test_half_degrees_on_or_not_set_keeps_add05_and_add01() -> None:
+    """A zone uses half degrees when the option is not set."""
+    for kept in (options_capabilities(**{CONF_HALF_DEGREES: True}), capabilities([])):
+        assert GreeProp.TARGET_TEMPERATURE_HALF_C in kept
+        assert GreeProp.TARGET_TEMPERATURE_TENTHS_C in kept

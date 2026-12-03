@@ -1116,6 +1116,25 @@ class GreeDevice:
         return self._target_temp_prop is not None and bool(self._half_degree_props())
 
     @property
+    def detects_half_degrees(self) -> bool:
+        """Return True if the unit answered a column for half degrees at bind.
+
+        Unlike supports_half_degrees, this ignores the capabilities. The
+        options form uses it: with the option off, Add0.5 and Add0.1 are not
+        polled, and the user must still be able to turn the option on.
+        """
+        return self._target_temp_prop is not None and (
+            self._target_temp_bit_prop is not None
+            or any(
+                self.detects_property(prop)
+                for prop in (
+                    GreeProp.TARGET_TEMPERATURE_HALF_C,
+                    GreeProp.TARGET_TEMPERATURE_TENTHS_C,
+                )
+            )
+        )
+
+    @property
     def half_degrees(self) -> bool:
         """Return True if half degrees Celsius are used.
 

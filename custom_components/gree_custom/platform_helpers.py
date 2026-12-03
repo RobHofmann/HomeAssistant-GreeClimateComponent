@@ -12,6 +12,7 @@ from .const import (
     CONF_DEVICE_OPTIONS,
     CONF_FAN_MODES,
     CONF_FEATURES,
+    CONF_HALF_DEGREES,
     CONF_HVAC_MODES,
     CONF_SWING_HORIZONTAL_MODES,
     CONF_SWING_MODES,
@@ -184,6 +185,15 @@ def _climate_option_props_left_out(
             left_out.add(GreeProp.FEAT_QUIET_MODE)
         if GATTR_FEAT_TURBO not in fan_modes:
             left_out.add(GreeProp.FEAT_TURBO_MODE)
+
+    # Add0.5 and Add0.1 only carry half degrees Celsius. TemRec stays: it is
+    # also the bit for whole degrees Fahrenheit. Without the key a zone uses
+    # half degrees by default, and the device type is not known here.
+    if CONF_HALF_DEGREES in options and not options[CONF_HALF_DEGREES]:
+        left_out |= {
+            GreeProp.TARGET_TEMPERATURE_HALF_C,
+            GreeProp.TARGET_TEMPERATURE_TENTHS_C,
+        }
 
     if CONF_SWING_MODES in options and not options[CONF_SWING_MODES]:
         left_out.add(GreeProp.SWING_VERTICAL)
