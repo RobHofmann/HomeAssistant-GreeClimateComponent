@@ -40,19 +40,22 @@ class GreeUdpTransport(GreeBaseTransport):
         return f"Local({self.ip_addr})"
 
     async def _get_stream(self) -> asyncio_dgram.DatagramClient:
-        """Create stream once and reuse it while possible."""
+        """Create the stream if there is none."""
+        # No log here: request() opens a new stream for every request, so a
+        # debug line per stream would fill the log on each poll
         async with self._stream_lock:
             if self._stream is None:
-                _LOGGER.debug("Creating stream for %s", self.ip_addr)
                 self._stream = await asyncio_dgram.connect((self.ip_addr, self.port))
-                _LOGGER.debug("Stream created")
 
         return self._stream
 
     def _reset_stream(self) -> None:
         """Safely reset UDP stream if it gets into a bad state."""
         _LOGGER.debug("Resetting stream for %s", self.ip_addr)
+        self._close_stream()
 
+    def _close_stream(self) -> None:
+        """Close the stream without a log line, for the normal end of a request."""
         if self._stream is not None:
             try:
                 self._stream.close()
@@ -130,6 +133,9 @@ class GreeUdpTransport(GreeBaseTransport):
                     self._reset_stream()
 
                 else:
+                    # A fresh socket per request: a VRF gateway answers only
+                    # the first request per client port (issue 545)
+                    self._close_stream()
                     return received_data.decode()
 
                 # Apply backoff before retrying

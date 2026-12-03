@@ -10,6 +10,7 @@ is not about retrying, because a full failure costs a few seconds.
 # pytest pattern, not shadowing.
 
 from collections.abc import AsyncIterator
+import json
 from typing import Any, override
 
 from aiogree.api import gree_get_response_pack, gree_get_status, gree_set_status
@@ -18,6 +19,7 @@ from aiogree.errors import GreeConnectionError, GreeProtocolError
 from aiogree.transport_udp import GreeUdpTransport
 import pytest
 
+from .conftest import RecordingHandler
 from .fakes.device import DEFAULT_MAC, DEFAULT_SESSION_KEY, FakeGreeDevice
 
 
@@ -276,3 +278,63 @@ async def test_connect_accepts_a_scan_reply_under_gcm() -> None:
         device.close()
 
     assert device.requests[0] == {"t": "scan"}
+
+
+class OneReplyPerPortDevice(FakeGreeDevice):
+    """A gateway that answers only the first packet from each client port.
+
+    Seen on a VRF gateway in issue 545: the second request on one socket got
+    no answer.
+    """
+
+    def __init__(self) -> None:
+        """Start with no ports seen."""
+        super().__init__()
+        self.ports_seen: set[tuple[str | Any, int]] = set()
+
+    @override
+    def datagram_received(self, data: bytes, addr: tuple[str | Any, int]) -> None:
+        """Record every packet, answer only the first one per port."""
+        if addr in self.ports_seen:
+            self.requests.append(json.loads(data))
+            return
+        self.ports_seen.add(addr)
+        super().datagram_received(data, addr)
+
+
+async def test_a_gateway_that_answers_once_per_port() -> None:
+    """Each request goes out on a new socket, so no poll waits for a timeout."""
+    device = OneReplyPerPortDevice()
+    await device.start()
+    transport = GreeUdpTransport(device.host, device.port, max_retries=1, timeout=0.5)
+
+    try:
+        for _ in range(3):
+            assert await get_power(transport) == {"Pow": "1"}
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    assert len(device.requests) == 3
+    assert len(device.ports_seen) == 3
+
+
+async def test_a_good_poll_writes_no_stream_log(
+    device: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """A new socket per request must not fill the debug log on each poll."""
+    transport = GreeUdpTransport(device.host, device.port, max_retries=1, timeout=0.5)
+
+    try:
+        for _ in range(3):
+            await get_power(transport)
+    finally:
+        await transport.disconnect()
+
+    stream_lines = [
+        record.getMessage()
+        for record in gree_logs.records
+        if record.name == "aiogree.transport_udp"
+    ]
+    # Only disconnect() logs, once
+    assert stream_lines == [f"Resetting stream for {device.host}"]
