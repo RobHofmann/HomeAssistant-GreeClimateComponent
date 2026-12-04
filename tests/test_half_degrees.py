@@ -57,7 +57,7 @@ async def start_unit(
 async def bind(fake: FakeGreeDevice, mac: str | None = None) -> GreeDevice:
     """Bind a device to the fake unit, or to a sub-unit behind it."""
     transport = GreeUdpTransport(fake.host, fake.port, max_retries=1, timeout=0.3)
-    device = GreeDevice(name="Zolderkamer", mac_addr=mac or fake.mac)
+    device = GreeDevice(name="Study", mac_addr=mac or fake.mac)
     await device.bind_with_transport(
         local_controller_mac=fake.mac, local_transport=transport
     )

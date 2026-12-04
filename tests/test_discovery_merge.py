@@ -26,7 +26,7 @@ from .fakes.cloud import FakeGreeCloud, cloud_device, zone_controller_cloud_devi
 from .fakes.device import FakeGreeDevice
 from .fakes.zone import ZONE_CONTROLLER_MAC, FakeZoneController
 
-LOCAL_MAC = "f4911e3f1ac8"
+LOCAL_MAC = "a1b2c3d4e5f6"
 CLOUD_MAC = "c03937b12280"
 DEVICE_KEY = "V1sT9p0aQ3zXcR7m"
 
@@ -38,7 +38,7 @@ async def cloud_with_one_device(
     """Start a cloud account that holds one device."""
     server = FakeGreeCloud(
         homes=[{"id": 1, "name": "Thuis"}],
-        devices_per_home={1: [cloud_device(LOCAL_MAC, DEVICE_KEY, name="Zolderkamer")]},
+        devices_per_home={1: [cloud_device(LOCAL_MAC, DEVICE_KEY, name="Study")]},
     )
     await server.start()
     monkeypatch.setitem(CLOUD_SERVERS, GreeRegion.EU, server.url)
@@ -61,7 +61,7 @@ async def test_cloud_discovery_returns_the_account_devices(
     assert len(found) == 1
     assert found[0].mac == LOCAL_MAC
     assert found[0].key == DEVICE_KEY
-    assert found[0].name == "Zolderkamer"
+    assert found[0].name == "Study"
     assert found[0].host is None
 
 
@@ -89,7 +89,7 @@ async def test_discovery_joins_the_cloud_and_the_network(
     assert found[0].host == loopback_ip
     assert found[0].key == DEVICE_KEY
     # The cloud name is the one the user gave the unit in the app.
-    assert found[0].name == "Zolderkamer"
+    assert found[0].name == "Study"
 
 
 async def test_discovery_offers_every_unit_of_a_zone_controller_once(
@@ -182,7 +182,7 @@ async def test_a_pmac_that_is_not_the_start_of_the_mac_is_not_used(
 
 def test_a_device_that_is_only_local_is_kept() -> None:
     """Most installs have no cloud account at all."""
-    local = GreeDiscoveredDevice(mac=LOCAL_MAC, host="192.168.1.10", name="Zolderkamer")
+    local = GreeDiscoveredDevice(mac=LOCAL_MAC, host="192.168.1.10", name="Study")
 
     merged = gree_merge_discovered_devices([local], [])
 
@@ -204,7 +204,7 @@ def test_merging_fills_the_local_fields_into_the_cloud_device() -> None:
         mac=LOCAL_MAC, host="192.168.1.10", port=7000, name="Local name", ver="V3.2.M"
     )
     cloud = GreeDiscoveredDevice(
-        mac=LOCAL_MAC, key=DEVICE_KEY, name="Zolderkamer", user_id=4242
+        mac=LOCAL_MAC, key=DEVICE_KEY, name="Study", user_id=4242
     )
 
     merged = gree_merge_discovered_devices([local], [cloud])
@@ -213,7 +213,7 @@ def test_merging_fills_the_local_fields_into_the_cloud_device() -> None:
     assert merged[0].host == "192.168.1.10"
     assert merged[0].key == DEVICE_KEY
     assert merged[0].ver == "V3.2.M"
-    assert merged[0].name == "Zolderkamer"
+    assert merged[0].name == "Study"
     assert merged[0].user_id == 4242
 
 
@@ -252,10 +252,10 @@ def test_merging_sorts_by_mac() -> None:
 
 def test_the_friendly_name_says_where_a_device_was_found() -> None:
     """The config flow shows this, so it has to tell the two apart."""
-    local = GreeDiscoveredDevice(mac=LOCAL_MAC, host="192.168.1.10", name="Zolderkamer")
+    local = GreeDiscoveredDevice(mac=LOCAL_MAC, host="192.168.1.10", name="Study")
     cloud = GreeDiscoveredDevice(mac=CLOUD_MAC)
 
-    assert local.friendly_name == f"Zolderkamer, {LOCAL_MAC} (Local)"
+    assert local.friendly_name == f"Study, {LOCAL_MAC} (Local)"
     assert cloud.friendly_name == f"{CLOUD_MAC} (Cloud)"
 
 

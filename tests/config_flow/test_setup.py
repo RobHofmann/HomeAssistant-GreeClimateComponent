@@ -194,7 +194,7 @@ async def test_yaml_managed_entry_cannot_be_reconfigured(
     the lookup that Home Assistant 2026.10 reports as deprecated.
     """
     hosts: dict[str, tuple[str, int]] = {}
-    for mac, name in ((MAC_D, "Zolderkamer"), (MAC_E, "Washok")):
+    for mac, name in ((MAC_D, "Study"), (MAC_E, "Washok")):
         gree.devices[mac] = FakeGreeDevice(mac=mac, name=name)
         host = await gree.start_udp(gree.devices[mac], port=0)
         hosts[mac] = (host, gree.devices[mac].port)
@@ -203,7 +203,7 @@ async def test_yaml_managed_entry_cannot_be_reconfigured(
         DOMAIN: [
             {
                 CONF_DEVICES: {
-                    MAC_D: yaml_device(*hosts[MAC_D], "Zolderkamer"),
+                    MAC_D: yaml_device(*hosts[MAC_D], "Study"),
                     MAC_E: yaml_device(*hosts[MAC_E], "Washok"),
                 }
             }
@@ -226,7 +226,7 @@ async def test_yaml_managed_entry_cannot_be_reconfigured(
     # The next start reads a YAML without E. async_setup runs once per test,
     # so this hands the validated item to the import step, as it does.
     item = CONFIG_SCHEMA(
-        {DOMAIN: [{CONF_DEVICES: {MAC_D: yaml_device(*hosts[MAC_D], "Zolderkamer")}}]}
+        {DOMAIN: [{CONF_DEVICES: {MAC_D: yaml_device(*hosts[MAC_D], "Study")}}]}
     )[DOMAIN][0]
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_IMPORT}, data=item

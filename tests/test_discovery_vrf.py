@@ -288,7 +288,7 @@ async def test_a_gateway_that_never_answers_the_bind_does_not_lose_the_others(
     """One dead gateway must not take the rest of the network down with it."""
     gateway_ip, plain_ip = loopback_ips(2)
     gateway = FakeVrfGateway(sub_count=4, answer_bind=False)
-    plain = FakeGreeDevice(mac="f4911e3f1ac8", name="Zolderkamer")
+    plain = FakeGreeDevice(mac="a1b2c3d4e5f6", name="Study")
     await gateway.start(gateway_ip, DISCOVERY_PORT)
     await plain.start(plain_ip, DISCOVERY_PORT)
 
@@ -298,7 +298,7 @@ async def test_a_gateway_that_never_answers_the_bind_does_not_lose_the_others(
         gateway.close()
         plain.close()
 
-    assert [dev.mac for dev in found] == ["f4911e3f1ac8"]
+    assert [dev.mac for dev in found] == ["a1b2c3d4e5f6"]
     assert any(
         "Could not connect to VRF gateway" in line for line in gree_logs.warnings()
     )
@@ -317,7 +317,7 @@ async def test_a_gateway_that_never_answers_the_list_does_not_lose_the_others(
     """
     gateway_ip, plain_ip = loopback_ips(2)
     gateway = FakeVrfGateway(sub_count=4, answer_sublist=False)
-    plain = FakeGreeDevice(mac="f4911e3f1ac8", name="Zolderkamer")
+    plain = FakeGreeDevice(mac="a1b2c3d4e5f6", name="Study")
     await gateway.start(gateway_ip, DISCOVERY_PORT)
     await plain.start(plain_ip, DISCOVERY_PORT)
 
@@ -327,7 +327,7 @@ async def test_a_gateway_that_never_answers_the_list_does_not_lose_the_others(
         gateway.close()
         plain.close()
 
-    assert [dev.mac for dev in found] == ["f4911e3f1ac8"]
+    assert [dev.mac for dev in found] == ["a1b2c3d4e5f6"]
 
 
 async def test_gateways_are_asked_for_their_units_at_the_same_time(
@@ -364,7 +364,7 @@ async def test_a_plain_device_is_untouched_by_any_of_this(
     loopback_ip: str, discover_one: DiscoverOne, gree_logs: RecordingHandler
 ) -> None:
     """A device without subCnt never asks for a sub-device list."""
-    device = FakeGreeDevice(mac="f4911e3f1ac8", name="Zolderkamer")
+    device = FakeGreeDevice(mac="a1b2c3d4e5f6", name="Study")
     await device.start(loopback_ip, DISCOVERY_PORT)
 
     try:
@@ -373,6 +373,6 @@ async def test_a_plain_device_is_untouched_by_any_of_this(
         device.close()
 
     assert len(found) == 1
-    assert found[0].mac == "f4911e3f1ac8"
+    assert found[0].mac == "a1b2c3d4e5f6"
     assert [req.get("t") for req in device.requests] == ["scan"]
     assert gree_logs.warnings() == []

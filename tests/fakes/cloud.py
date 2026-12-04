@@ -47,7 +47,7 @@ def decrypt(encoded: str) -> str:
     return (unpadder.update(padded) + unpadder.finalize()).decode()
 
 
-def cloud_device(mac: str, key: str, name: str = "Zolderkamer") -> dict[str, Any]:
+def cloud_device(mac: str, key: str, name: str = "Study") -> dict[str, Any]:
     """One device as the cloud lists it. Every field the model needs is here."""
     return {
         "mac": mac,

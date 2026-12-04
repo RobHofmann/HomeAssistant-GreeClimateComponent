@@ -266,6 +266,55 @@ async def test_a_device_that_answers_no_columns_at_all(
     assert max(status_column_counts(device)) == MIN_PACK_PROPS
 
 
+async def test_a_request_is_split_by_the_learned_limit() -> None:
+    """After the probe, every request stays within the limit, in full chunks."""
+    device = FakeGreeDevice(max_columns=12)
+    await device.start()
+    client, transport = await connect(device)
+    props = [prop.value for prop in POLLED_PROPS]
+
+    try:
+        await client.bind(device.mac)
+        device.reset_record()
+        await client.query_props(props, len(props))
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    full, rest = divmod(len(props), 12)
+    assert status_column_counts(device) == [12] * full + ([rest] if rest else [])
+
+
+async def test_a_device_that_stays_silent_above_its_limit(
+    gree_logs: RecordingHandler, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Some firmwares send no reply at all above their limit, not even an empty one.
+
+    The probe still finds the limit. Each silent probe is sent once and waits
+    PROBE_TIMEOUT, so the transport retries do not multiply the bind time.
+    """
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
+    device = FakeGreeDevice(silent_above=12)
+    await device.start()
+    transport = GreeUdpTransport(device.host, device.port, max_retries=3, timeout=0.3)
+    client = DeviceApiClient(mac=device.mac, userid=0)
+    await client.set_transport(transport)
+
+    try:
+        await client.bind(device.mac)
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    silent = [count for count in status_column_counts(device) if count > 12]
+    assert silent
+    assert len(silent) == len(set(silent))
+    assert any(
+        "Status requests are limited to 12 columns" in line
+        for line in gree_logs.messages()
+    )
+
+
 async def test_a_query_reports_what_the_device_left_out(
     device: FakeGreeDevice,
 ) -> None:
@@ -375,6 +424,87 @@ async def test_a_sweep_raises_when_the_device_stops_answering(
     assert status_column_counts(device) == [1] * (1 + STATUS_CANARY_PROP_MAX_REQUESTS)
     assert canary_requests(device) == STATUS_CANARY_PROP_MAX_REQUESTS
     assert not client.available
+
+
+async def test_a_sweep_stops_when_the_device_dies_part_way(
+    device: FakeGreeDevice,
+    gree_logs: RecordingHandler,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A device that answers the first props and then goes quiet is gone.
+
+    The sweep stops at the first unanswered prop plus one canary round, and
+    logs one canary warning. It does not wait out the rest of the props.
+    """
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
+    client, transport = await connect(device)
+    props = [GreeProp.POWER.value, GreeProp.OP_MODE.value]
+    props += [f"Prop{i:02d}" for i in range(10)]
+
+    try:
+        await client.bind(device.mac)
+        device.reset_record()
+        device.drop_after = 2
+
+        with pytest.raises(GreeConnectionError):
+            await client.query_props(
+                props, request_batch=1, error_as_missing=True, max_attempts=1
+            )
+    finally:
+        await transport.disconnect()
+
+    # A dropped request is not decrypted, so it is in `requests` but not in
+    # `packs`. Every request after the reset is a one-column status request.
+    assert len(device.requests) == 2 + 1 + STATUS_CANARY_PROP_MAX_REQUESTS
+    assert not client.available
+    canary_warnings = [
+        line
+        for line in gree_logs.warnings()
+        if "Assessing if device is responding" in line
+    ]
+    assert len(canary_warnings) == 1
+
+
+async def test_one_attempt_asks_an_ignored_prop_once(
+    device: FakeGreeDevice, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With max_attempts=1 an ignored prop costs one request, not every retry.
+
+    The default uses the retries of the transport, so the same sweep asks the
+    ignored prop more than once.
+    """
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
+    transport = GreeUdpTransport(device.host, device.port, max_retries=3, timeout=0.3)
+    client = DeviceApiClient(mac=device.mac, userid=0)
+    await client.set_transport(transport)
+    props = [GreeProp.POWER.value, "ElcDatDte"]
+
+    def asked_ignored() -> int:
+        return sum(
+            1
+            for pack in device.packs
+            if pack.get("t") == "status" and pack.get("cols") == ["ElcDatDte"]
+        )
+
+    try:
+        await client.bind(device.mac)
+        device.ignored_props = {"ElcDatDte"}
+
+        device.reset_record()
+        result = await client.query_props(
+            props, request_batch=1, error_as_missing=True, max_attempts=1
+        )
+        with_one_attempt = asked_ignored()
+
+        device.reset_record()
+        await client.query_props(props, request_batch=1, error_as_missing=True)
+        with_default = asked_ignored()
+    finally:
+        await transport.disconnect()
+
+    assert result.missing_props == ["ElcDatDte"]
+    assert with_one_attempt == 1
+    assert with_default > 1
 
 
 async def test_a_sweep_keeps_going_while_the_device_answers(

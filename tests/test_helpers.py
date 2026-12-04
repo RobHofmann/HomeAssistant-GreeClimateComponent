@@ -222,7 +222,7 @@ def test_a_pack_over_the_size_limit_is_warned_about(
 def test_a_pack_survives_encrypt_and_decrypt() -> None:
     """The pack comes back as the same dict."""
     cipher = get_cipher(EncryptionVersion.V2, "0123456789abcdef")
-    original = {"t": "status", "mac": "f4911e3f1ac8", "cols": ["Pow"]}
+    original = {"t": "status", "mac": "a1b2c3d4e5f6", "cols": ["Pow"]}
 
     encrypted = gree_encrypt_pack({"pack": dict(original)}, cipher)
 
