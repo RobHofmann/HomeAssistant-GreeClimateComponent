@@ -244,7 +244,7 @@ class GreeDevice:
                 # Fetch initial information after sucessful bind
                 await self.fetch_device_info()
                 self._detect_device_type()
-                await self.fetch_device_status(first_fetch=True)
+                await self._fetch_bind_status()
                 self._remove_unsupported_props()
                 return
 
@@ -410,6 +410,51 @@ class GreeDevice:
                 self.transport,
             )
             raise GreeError(f"Error getting {self._mac_addr} status") from err
+
+    async def _fetch_bind_status(self) -> None:
+        """Read the status that the prune at bind works on.
+
+        Over a transport that can deliver a late copy of an earlier reply, the
+        status is read twice. See _fetch_device_status_again.
+        """
+        await self.fetch_device_status(first_fetch=True)
+        if self.transport is not None and self.transport.repeats_replies:
+            await self._fetch_device_status_again()
+
+    async def _fetch_device_status_again(self) -> None:
+        """Read the status a second time at bind and merge it into the first read.
+
+        The Gree cloud can answer the first read with a late copy of an earlier
+        reply, such as the one column reply of the column probe. The prune after
+        the bind would then drop every prop that copy left out. This read is
+        merged into the first, so a prop is only dropped when both reads miss
+        it. See docs/protocol.md, section Cloud.
+
+        A failure here is not an error: the bind goes on with the first read
+        only, as it did without this read. So it is logged at debug level.
+        """
+        try:
+            result = await self._api.query_props(
+                [prop.value for prop in self._state.polled_properties],
+                len(self._state.polled_properties),
+                error_as_missing=True,
+            )
+        except (GreeConnectionError, GreeProtocolError) as err:
+            _LOGGER.debug(
+                "[%s:%s] Second status read failed, using the first read only: %s",
+                self.unique_id,
+                self.transport,
+                err,
+            )
+            return
+
+        _LOGGER.debug(
+            "[%s:%s] Got device status again: %s",
+            self.unique_id,
+            self.transport,
+            result.prop_values,
+        )
+        self._process_new_state(result.prop_values)
 
     async def push_device_status(self) -> None:
         """Send the new local device state to the device and updates local state if successfull."""

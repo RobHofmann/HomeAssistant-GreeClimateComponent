@@ -81,14 +81,14 @@ and says what to report.
 | `test_payloads.py` | The pack builders, `gree_extract_macs`, `redact_str`, `chunked` |
 | `test_helpers.py` | Temperature and humidity math, `TempOffsetResolver`, pack wrapping |
 | `test_transport_udp.py` | Retries, backoff, the split of a command when batching is off |
-| `test_transport_mqtt.py` | Topics, matching a response to its request, pushed status, a cloud bind that sends one V1 request |
+| `test_transport_mqtt.py` | Topics, matching a response to its request, the reply check against late copies, pushed status, a cloud bind that sends one V1 request |
 | `test_discovery_local.py` | Scan, silence, several devices, the listen window, broken replies |
 | `test_discovery_vrf.py` | A gateway with sub-devices: the three request forms, joining their lists, both reply shapes, gateways side by side |
 | `test_discovery_merge.py` | Cloud discovery and merging it with the local list |
 | `test_cloud_api.py` | Login, homes, devices, duplicates, firmware info |
 | `test_device_state.py` | Reads, pending values, held values and their TTL, what counts as supported, pruning |
 | `test_device_api_client.py` | Bind and its log levels, the column probe, diagnostic sweeps and the canary, listeners, one bind shared by the sub-units of a controller |
-| `test_device.py` | The poll cycle and the rules between features |
+| `test_device.py` | The poll cycle, the second status read at bind over the cloud, and the rules between features |
 | `config_flow/test_setup.py` | The user flow with cloud and LAN, closing it after the login, the YAML import and why it refuses reconfigure, reauth after the broker refuses the token |
 | `config_flow/test_reconfigure.py` | The reconfigure menu: finish at once, rediscover with and without new units, edit with and without a new bind, remove, a local-only entry, a VRF host change, closing the flow after a login |
 | `config_flow/test_registry_lookup.py` | `get_device_by_identifier` finds only the device of its own config entry |
@@ -98,7 +98,7 @@ and says what to report.
 | `config_flow/test_config_schema.py` | The `gree_custom:` YAML schema: the shipped `manual-configuration.yaml`, the defaults of a minimal device, the VRF MAC forms, and the blocks it refuses |
 | `config_flow/test_migration_convert.py` | The 4.x to 5.0 conversion in `migration.py`: defaults left out, swing modes by wire value, the VRF key, the unique ID map and the generated YAML block |
 
-726 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
+749 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
 One config flow test is a strict `xfail`: it shows a known defect and starts to
 fail as soon as the defect is fixed, so the marker gets removed with the fix.
 Check the coverage of the day with:
@@ -179,7 +179,12 @@ none of that.
 - `tests/fakes/mqtt.py` has `FakeMqttClient`. This is the one place where the
   wire is replaced, because MQTT needs a broker. Everything above the broker is
   still the shipped code. `FakeMqttBroker` in the same file answers each
-  request with a `FakeGreeDevice`, and can refuse the login.
+  request with a `FakeGreeDevice`, and can refuse the login. Its
+  `send_before()` sends an extra reply once, right before the reply to the
+  first request that matches. That is how the cloud delivers a late copy of an
+  earlier reply. `FakeMqttBroker` calls the device directly, so the keywords
+  that work on the UDP socket, such as `reply_delay` and `ignore_first`, do
+  nothing over MQTT.
 
 A new failure mode is a new keyword on `FakeGreeDevice`, not a new class. The
 ones that exist are `answer_scan`, `answer_bind`, `scan_delay`, `reply_delay`,

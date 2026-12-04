@@ -13,14 +13,18 @@ same surface as `aiomqtt.Client` for the parts the transport uses.
 every request to a `FakeGreeDevice` and sends the reply back on the response
 topic, so a bind over the cloud runs the real protocol end to end. It can also
 refuse the connection, as the Gree broker does with a stale token, and it can
-accept only some tokens, as the Gree broker does after a new login.
+accept only some tokens, as the Gree broker does after a new login. And it can
+send an extra reply before the real one, as the Gree cloud does when it sends
+a late copy of an earlier reply.
 """
 
 import asyncio
+from collections.abc import Callable
 import json
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Self, override
+from typing import TYPE_CHECKING, Any, NamedTuple, Self, override
 
+from aiogree.helpers import gree_encrypt_pack
 from aiomqtt.exceptions import MqttConnectError
 from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.reasoncodes import ReasonCode
@@ -120,6 +124,18 @@ class FakeMqttMessages:
         return await self._queue.get()
 
 
+class ExtraReply(NamedTuple):
+    """A reply the broker sends once, before the reply to a matching request."""
+
+    # Tells from the decrypted request pack whether this is the request.
+    when: Callable[[dict[str, Any]], bool]
+    # The plain reply pack. The broker encrypts it.
+    pack: dict[str, Any]
+    # True to encrypt with the generic key, as a bind reply. False for the
+    # session key, as every reply after the bind.
+    generic_key: bool
+
+
 class FakeMqttBroker:
     """A broker that answers every request with a fake device.
 
@@ -138,10 +154,29 @@ class FakeMqttBroker:
         # name or password", as a token that a newer login replaced.
         self.accepted_tokens: set[str] | None = None
         self.clients: list[BrokerClient] = []
+        # Replies to send before the real reply, oldest first. See send_before.
+        self.extra_replies: list[ExtraReply] = []
 
     def add(self, device: FakeGreeDevice, mac_controller: str | None = None) -> None:
         """Answer the requests for one controller MAC with this device."""
         self.devices[mac_controller or device.mac] = device
+
+    def send_before(
+        self,
+        when: Callable[[dict[str, Any]], bool],
+        pack: dict[str, Any],
+        *,
+        generic_key: bool = False,
+    ) -> None:
+        """Send this reply pack before the reply to a request that `when` accepts.
+
+        The Gree cloud can send one reply two or three times, so a copy of an
+        earlier reply can arrive while the next request waits. This puts such a
+        copy on the response topic, right before the real reply. Each extra
+        reply is sent once. They are used in the order they were added: only
+        the oldest one that is left is checked against each request.
+        """
+        self.extra_replies.append(ExtraReply(when, pack, generic_key))
 
     def client(self, **kwargs: Any) -> BrokerClient:
         """Build a client, the way `aiomqtt.Client(...)` does."""
@@ -185,6 +220,28 @@ class BrokerClient(FakeMqttClient):
         envelope = json.loads(payload)
         device.requests.append(envelope)
 
+        known = len(device.packs)
         reply = device.handle(envelope)
+
+        # The device records the pack it could decrypt, so a new one is the
+        # pack of this request.
+        if len(device.packs) > known:
+            self._send_extra_reply(mac, device, device.packs[-1])
+
         if reply is not None:
             self.deliver(f"response/{mac}", json.dumps(reply))
+
+    def _send_extra_reply(
+        self, mac: str, device: FakeGreeDevice, request_pack: dict[str, Any]
+    ) -> None:
+        """Send the oldest extra reply that is left, if it is for this request."""
+        extras = self.broker.extra_replies
+        if not extras or not extras[0].when(request_pack):
+            return
+
+        extra = extras.pop(0)
+        cipher = (
+            device.generic_cipher() if extra.generic_key else device.session_cipher()
+        )
+        envelope = gree_encrypt_pack({"t": "pack", "pack": extra.pack}, cipher)
+        self.deliver(f"response/{mac}", json.dumps(envelope))

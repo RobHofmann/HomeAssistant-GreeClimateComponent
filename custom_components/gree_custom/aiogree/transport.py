@@ -7,7 +7,7 @@ import json
 import logging
 from typing import Any, NamedTuple
 
-from .cipher import CipherBase, EncryptionVersion
+from .cipher import CipherBase, EncryptionVersion, get_cipher
 from .errors import GreeBindingError
 from .helpers import gree_decrypt_pack, gree_encrypt_pack
 
@@ -18,9 +18,10 @@ _LOGGER = logging.getLogger(__name__)
 # GreeCommand.GET_STATE and GreeCommand.SET_STATE in api.py, which imports this
 # module, so the enum cannot be imported here.
 _ECHOED_LISTS: dict[str, str] = {"status": "cols", "cmd": "opt"}
-# The reply type of each of those commands. A reply of the other type is a
-# copy of the reply to another request, such as a late command reply while the
-# status read that follows the command waits.
+# The reply type of each of those commands. A reply of any other type is a
+# copy of the reply to another request: a late command reply while the status
+# read that follows the command waits, or a late bind reply ("bindok") while
+# the first status request after the bind waits.
 _REPLY_TYPES: dict[str, str] = {"status": "dat", "cmd": "res"}
 
 
@@ -28,16 +29,22 @@ def make_reply_check(pack: Any, cipher: CipherBase) -> Callable[[str], bool] | N
     """Build a check that tells whether a raw reply belongs to this request pack.
 
     The Gree cloud can send one response two or three times. A late copy of the
-    reply to the previous request then arrives while the next one waits. A
-    status reply echoes the requested cols and a command reply echoes the
-    requested opt, so a reply that names a column or option this request did
-    not ask for is a copy of another reply. So is a reply of the other type:
-    a command reply (t "res") while a status request waits, or the other way.
+    reply to the previous request then arrives while the next one waits. The
+    check says a reply is a copy in three cases:
+
+    - It has a string "t" that is not the reply type of this request: a status
+      request expects "dat" and a command expects "res".
+    - Only the generic key of the cipher's version opens it, and its "t" is not
+      the expected type. That is a bind reply, such as "bindok", because a bind
+      reply is encrypted with the generic key and not with the session key.
+    - Its cols (status) or opt (command) name an item this request did not ask
+      for. A status reply echoes the requested cols and a command reply echoes
+      the requested opt.
 
     A device may answer fewer columns than asked, or none, so a subset is a
-    valid reply. The check only says False on that positive evidence. A missing
-    list, an undecryptable reply or any other error counts as a match, so the
-    normal error handling runs on it.
+    valid reply. The check only says False on that positive evidence. A reply
+    pack without "t" or without the list, a reply that no key opens, or any
+    other error counts as a match, so the normal error handling runs on it.
 
     Returns None when the pack is not a status or command pack.
     """
@@ -54,24 +61,42 @@ def make_reply_check(pack: Any, cipher: CipherBase) -> Callable[[str], bool] | N
         return None
 
     asked = {str(item) for item in requested}
-    other_reply_types = set(_REPLY_TYPES.values()) - {_REPLY_TYPES[command]}
+    expected_type = _REPLY_TYPES[command]
+    # The key every unit uses before the bind, so also for the bind reply.
+    generic_cipher = get_cipher(cipher.version)
+
+    def is_other_type(reply_pack: dict[str, Any]) -> bool:
+        reply_type = reply_pack.get("t")
+        return isinstance(reply_type, str) and reply_type != expected_type
 
     def is_reply(raw_response: str) -> bool:
-        try:
-            response = gree_decrypt_pack(json.loads(raw_response), cipher)
-            reply_pack = response.get("pack")
-            if not isinstance(reply_pack, dict):
-                return True
-            if reply_pack.get("t") in other_reply_types:
-                return False
-            answered = reply_pack.get(field)
-            if not isinstance(answered, list):
-                return True
-            return {str(item) for item in answered} <= asked
-        except Exception:  # noqa: BLE001
+        reply_pack = _open_reply_pack(raw_response, cipher)
+        if reply_pack is None:
+            # A reply that only the generic key opens is a bind reply, so a
+            # copy when its type is not the expected one. Anything else goes
+            # to the normal error handling, such as a reply under a new key.
+            generic_pack = _open_reply_pack(raw_response, generic_cipher)
+            return not (isinstance(generic_pack, dict) and is_other_type(generic_pack))
+
+        if not isinstance(reply_pack, dict):
             return True
+        if is_other_type(reply_pack):
+            return False
+
+        answered = reply_pack.get(field)
+        if not isinstance(answered, list):
+            return True
+        return {str(item) for item in answered} <= asked
 
     return is_reply
+
+
+def _open_reply_pack(raw_response: str, cipher: CipherBase) -> Any:
+    """Return the decrypted pack of a raw reply, or None if the cipher cannot open it."""
+    try:
+        return gree_decrypt_pack(json.loads(raw_response), cipher).get("pack")
+    except Exception:  # noqa: BLE001
+        return None
 
 
 class BindingInfo(NamedTuple):
@@ -88,6 +113,9 @@ class GreeBaseTransport(ABC):
     batch_support: bool = False
     # A bind that fails with the given version tries V1 and V2 in turn.
     bind_fallback: bool = True
+    # The transport can deliver a late copy of an earlier reply that the reply
+    # check of make_reply_check cannot tell apart from the real reply.
+    repeats_replies: bool = False
 
     def __init__(self) -> None:
         """Init transport."""

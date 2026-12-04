@@ -50,6 +50,9 @@ class GreeMqttTransport(GreeBaseTransport):
     # The bind goes to the Gree relay server, which uses V1 for every unit.
     # Another version only costs a timeout, see docs/protocol.md.
     bind_fallback = False
+    # The cloud sends one reply two or three times, so a late copy can answer
+    # a later request. See docs/protocol.md, section Cloud.
+    repeats_replies = True
 
     def __init__(
         self,

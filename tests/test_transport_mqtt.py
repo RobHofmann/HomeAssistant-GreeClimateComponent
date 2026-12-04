@@ -17,7 +17,7 @@ from typing import Any
 
 from aiogree import transport_mqtt
 from aiogree.api import gree_try_bind
-from aiogree.cipher import EncryptionVersion, get_cipher
+from aiogree.cipher import CipherBase, EncryptionVersion, get_cipher
 from aiogree.cloud_api import GreeRegion
 from aiogree.errors import GreeBindingError, GreeRuntimeError
 from aiogree.helpers import gree_decrypt_pack, gree_encrypt_pack
@@ -26,6 +26,7 @@ from aiogree.transport_mqtt import MQTT_SERVERS, GreeMqttTransport
 import pytest
 
 from .conftest import RecordingHandler
+from .fakes.device import DEFAULT_SESSION_KEY, ROTATED_SESSION_KEY
 from .fakes.mqtt import FakeMqttClient
 
 MAC = "9424b8fd5ba3"
@@ -35,6 +36,11 @@ SUB_MACS = (f"{MAC}00", f"{MAC}01")
 OTHER_MAC = "c03937b12280"
 # The generic V1 cipher, to put a reply on the wire the way a device does.
 CIPHER = get_cipher(EncryptionVersion.V1)
+# The cipher of a bound device. Every reply after the bind uses it, but the
+# bind reply itself uses the generic key above.
+SESSION_CIPHER = get_cipher(EncryptionVersion.V1, DEFAULT_SESSION_KEY)
+# The reply to a bind, as a unit sends it.
+BIND_REPLY = {"t": "bindok", "mac": MAC, "key": DEFAULT_SESSION_KEY}
 
 
 @pytest.fixture
@@ -446,9 +452,9 @@ async def test_a_response_never_reaches_the_listeners(
     assert not seen
 
 
-def encrypted_reply(pack: dict[str, Any]) -> str:
+def encrypted_reply(pack: dict[str, Any], cipher: CipherBase = CIPHER) -> str:
     """Return a reply as it comes over the wire, the pack encrypted."""
-    return json.dumps(gree_encrypt_pack({"t": "pack", "pack": pack}, CIPHER))
+    return json.dumps(gree_encrypt_pack({"t": "pack", "pack": pack}, cipher))
 
 
 async def test_a_stale_status_copy_does_not_answer_the_next_request(
@@ -475,6 +481,31 @@ async def test_a_stale_status_copy_does_not_answer_the_next_request(
     assert (await task)["pack"] == fresh
 
 
+async def test_a_bind_reply_copy_does_not_answer_the_first_status_request(
+    transport: GreeMqttTransport, gree_logs: RecordingHandler
+) -> None:
+    """Issue 649: the bind reply came twice, and the copy failed the first probe."""
+    await add(transport)
+    payload = {
+        "cid": "app",
+        "t": "pack",
+        "pack": {"t": "status", "mac": MAC, "cols": ["Pow", "X00"]},
+    }
+    task = asyncio.ensure_future(
+        transport.request_json(MAC, payload, SESSION_CIPHER, mac_device=MAC)
+    )
+    await settle()
+
+    # A bind reply is encrypted with the generic key, not the session key.
+    await assert_ignored(task, f"response/{MAC}", encrypted_reply(BIND_REPLY))
+
+    fresh = {"t": "dat", "cols": ["Pow"], "dat": [1]}
+    broker().deliver(f"response/{MAC}", encrypted_reply(fresh, SESSION_CIPHER))
+
+    assert (await task)["pack"] == fresh
+    assert any("a copy of an earlier reply" in line for line in gree_logs.messages())
+
+
 STATUS_PACK = {"t": "status", "mac": MAC, "cols": ["Pow", "Mod"]}
 CMD_PACK = {"t": "cmd", "sub": MAC, "opt": ["Pow", "Mod"], "p": [1, 2]}
 
@@ -494,6 +525,12 @@ CMD_PACK = {"t": "cmd", "sub": MAC, "opt": ["Pow", "Mod"], "p": [1, 2]}
         (CMD_PACK, {"t": "res", "r": 200}, True),
         (STATUS_PACK, {"t": "res", "r": 200}, False),
         (CMD_PACK, {"t": "dat", "cols": [], "dat": []}, False),
+        (STATUS_PACK, BIND_REPLY, False),
+        (CMD_PACK, BIND_REPLY, False),
+        (STATUS_PACK, {"t": "subList", "i": 0, "c": 0, "r": 200}, False),
+        (CMD_PACK, {"t": "dev", "mac": MAC}, False),
+        (STATUS_PACK, {"cols": ["Pow"], "dat": [1]}, True),
+        (CMD_PACK, {"opt": ["Pow"], "p": [1], "r": 200}, True),
     ],
     ids=[
         "status-other-cols",
@@ -508,6 +545,12 @@ CMD_PACK = {"t": "cmd", "sub": MAC, "opt": ["Pow", "Mod"], "p": [1, 2]}
         "cmd-opt-missing",
         "status-got-cmd-reply",
         "cmd-got-status-reply",
+        "status-got-bind-reply",
+        "cmd-got-bind-reply",
+        "status-got-other-type",
+        "cmd-got-other-type",
+        "status-no-type",
+        "cmd-no-type",
     ],
 )
 def test_the_reply_check_rejects_only_a_reply_to_another_request(
@@ -518,6 +561,44 @@ def test_the_reply_check_rejects_only_a_reply_to_another_request(
 
     assert is_reply is not None
     assert is_reply(encrypted_reply(reply_pack)) is expected
+
+
+@pytest.mark.parametrize(
+    ("request_pack", "reply_pack", "reply_key", "expected"),
+    [
+        (STATUS_PACK, BIND_REPLY, None, False),
+        (CMD_PACK, BIND_REPLY, None, False),
+        (STATUS_PACK, {"t": "dat", "cols": ["Pow"], "dat": [1]}, None, True),
+        (CMD_PACK, {"t": "res", "opt": ["Pow"], "p": [1], "r": 200}, None, True),
+        (STATUS_PACK, BIND_REPLY, ROTATED_SESSION_KEY, True),
+        (CMD_PACK, BIND_REPLY, ROTATED_SESSION_KEY, True),
+    ],
+    ids=[
+        "status-bind-reply-generic-key",
+        "cmd-bind-reply-generic-key",
+        "status-reply-generic-key",
+        "cmd-reply-generic-key",
+        "status-unknown-key",
+        "cmd-unknown-key",
+    ],
+)
+def test_the_reply_check_rejects_a_bind_reply_under_the_generic_key(
+    request_pack: dict[str, Any],
+    reply_pack: dict[str, Any],
+    reply_key: str | None,
+    expected: bool,
+) -> None:
+    """Issue 649: a bind reply copy is encrypted with the generic key.
+
+    The session key cannot open it, so its type can only be read with the
+    generic key. A reply of the expected type under the generic key, or a
+    reply that no key opens, still goes to the normal error handling.
+    """
+    is_reply = make_reply_check(request_pack, SESSION_CIPHER)
+    cipher = get_cipher(EncryptionVersion.V1, reply_key)
+
+    assert is_reply is not None
+    assert is_reply(encrypted_reply(reply_pack, cipher)) is expected
 
 
 @pytest.mark.parametrize(
