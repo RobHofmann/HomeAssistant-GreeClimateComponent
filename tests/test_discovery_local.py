@@ -27,7 +27,7 @@ from .fakes.device import DEFAULT_MAC, FakeGreeDevice
 @pytest.fixture
 async def device(loopback_ip: str) -> AsyncIterator[FakeGreeDevice]:
     """One plain device on the discovery port."""
-    fake = FakeGreeDevice(name="Zolderkamer")
+    fake = FakeGreeDevice(name="Study")
     await fake.start(loopback_ip, DISCOVERY_PORT)
     try:
         yield fake
@@ -46,7 +46,7 @@ async def test_one_device_answers_a_broadcast(
     assert found[0].mac_controller_local == DEFAULT_MAC
     assert found[0].host == device.host
     assert found[0].port == DISCOVERY_PORT
-    assert found[0].name == "Zolderkamer"
+    assert found[0].name == "Study"
 
 
 async def test_one_device_answers_a_targeted_scan(
@@ -124,7 +124,7 @@ async def test_two_devices_on_two_addresses_are_both_found(
 ) -> None:
     """Replies are keyed by source IP, so each device needs its own address."""
     first_ip, second_ip = loopback_ips(2)
-    first = FakeGreeDevice(mac="f4911e3f1ac8", name="Zolderkamer")
+    first = FakeGreeDevice(mac="a1b2c3d4e5f6", name="Study")
     second = FakeGreeDevice(mac="9424b8fd5ba3", name="Woonkamer")
     await first.start(first_ip, DISCOVERY_PORT)
     await second.start(second_ip, DISCOVERY_PORT)
@@ -135,8 +135,8 @@ async def test_two_devices_on_two_addresses_are_both_found(
         first.close()
         second.close()
 
-    assert sorted(dev.mac for dev in found) == ["9424b8fd5ba3", "f4911e3f1ac8"]
-    assert sorted(dev.name for dev in found) == ["Woonkamer", "Zolderkamer"]
+    assert sorted(dev.mac for dev in found) == ["9424b8fd5ba3", "a1b2c3d4e5f6"]
+    assert sorted(dev.name for dev in found) == ["Study", "Woonkamer"]
 
 
 async def test_a_slow_device_is_found_inside_the_listen_window(

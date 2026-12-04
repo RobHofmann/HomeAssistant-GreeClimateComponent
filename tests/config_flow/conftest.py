@@ -72,7 +72,7 @@ DISCOVERY_PORT = 7000
 MAC_A = "c03937a10001"
 MAC_B = "c03937b20002"
 MAC_C = "c03937c30003"
-NAMES = {MAC_A: "Woonkamer", MAC_B: "Slaapkamer", MAC_C: "Zolder"}
+NAMES = {MAC_A: "Woonkamer", MAC_B: "Slaapkamer", MAC_C: "Attic"}
 KEYS = {MAC_A: "KeyA4f9Qz7Lm2Wx1", MAC_B: "KeyB8d3Rt6Yn0Pv5", MAC_C: "KeyC2s7Hj4Gk9Bq3"}
 
 CLOUD_LOGIN = {

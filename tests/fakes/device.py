@@ -30,7 +30,7 @@ _LOGGER = logging.getLogger(__name__)
 # A session key is always 16 characters. This one is not a real device key.
 DEFAULT_SESSION_KEY = "V1sT9p0aQ3zXcR7m"
 ROTATED_SESSION_KEY = "R0tAt3dK3yABCDEF"
-DEFAULT_MAC = "f4911e3f1ac8"
+DEFAULT_MAC = "a1b2c3d4e5f6"
 
 
 class FakeGreeDevice(asyncio.DatagramProtocol):
@@ -54,6 +54,7 @@ class FakeGreeDevice(asyncio.DatagramProtocol):
         scan_delay: float = 0.0,
         reply_delay: float = 0.0,
         max_columns: int | None = None,
+        silent_above: int | None = None,
         unsupported_props: set[str] | None = None,
         ignored_props: set[str] | None = None,
         ignore_first: int = 0,
@@ -81,6 +82,9 @@ class FakeGreeDevice(asyncio.DatagramProtocol):
             reply_delay: Seconds to wait before answering anything else.
             max_columns: Status requests above this many columns get an empty
                 result, as a real firmware at its limit does.
+            silent_above: Status requests above this many columns get no
+                reply at all, not even an empty one. Some firmwares do this
+                at their limit instead of the empty result of max_columns.
             unsupported_props: Columns the device leaves out of its reply.
             ignored_props: A status request that asks for any of these columns
                 gets no reply at all. Some firmwares do this (seen: ElcDatDte),
@@ -119,6 +123,7 @@ class FakeGreeDevice(asyncio.DatagramProtocol):
         self.scan_delay = scan_delay
         self.reply_delay = reply_delay
         self.max_columns = max_columns
+        self.silent_above = silent_above
         self.unsupported_props = unsupported_props or set()
         self.ignored_props = ignored_props or set()
         self.ignore_first = ignore_first
@@ -326,6 +331,11 @@ class FakeGreeDevice(asyncio.DatagramProtocol):
             if not self.answer_status:
                 return None
             if self.ignored_props & set(pack.get("cols", [])):
+                return None
+            if (
+                self.silent_above is not None
+                and len(pack.get("cols", [])) > self.silent_above
+            ):
                 return None
             return self._wrap(self.build_status(pack), self.session_cipher())
 

@@ -21,7 +21,7 @@ import pytest
 
 from .conftest import RecordingHandler
 
-DEVICE_ID = "f4911e3f1ac8"
+DEVICE_ID = "a1b2c3d4e5f6"
 
 
 @pytest.fixture

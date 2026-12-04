@@ -444,7 +444,7 @@ async def test_a_normal_unit_asks_for_the_zone_columns_only_once() -> None:
     await unit.start()
     transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
     try:
-        device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+        device = GreeDevice(name="Study", mac_addr=unit.mac)
         await device.bind_with_transport(
             local_controller_mac=unit.mac, local_transport=transport
         )
@@ -498,7 +498,7 @@ async def test_each_temperature_group_keeps_the_column_the_device_answers(
     await fake.start()
     transport = GreeUdpTransport(fake.host, fake.port, max_retries=1, timeout=0.3)
     try:
-        device = GreeDevice(name="Zolderkamer", mac_addr=fake.mac)
+        device = GreeDevice(name="Study", mac_addr=fake.mac)
         await device.bind_with_transport(
             local_controller_mac=fake.mac, local_transport=transport
         )
@@ -517,7 +517,7 @@ async def test_a_unit_without_the_bit_gets_the_target_alone() -> None:
     await fake.start()
     transport = GreeUdpTransport(fake.host, fake.port, max_retries=1, timeout=0.3)
     try:
-        device = GreeDevice(name="Zolderkamer", mac_addr=fake.mac)
+        device = GreeDevice(name="Study", mac_addr=fake.mac)
         await device.bind_with_transport(
             local_controller_mac=fake.mac, local_transport=transport
         )

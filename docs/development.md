@@ -95,8 +95,10 @@ and says what to report.
 | `config_flow/test_compressor.py` | Compressor entities with and without compressor data and with and without the feature Compressor Running, disabled by default and in the Diagnostic category, the outdoor sensor of a new and an existing device, `hvac_action`, the repair issue `compressor_frequency_zero` |
 | `config_flow/test_auto_switches.py` | Auto Display Light and Auto X-Fan switches: restoring or turning them off leaves the unit's Display Light and X-Fan unchanged |
 | `config_flow/test_translations.py` | Every config flow key, exception and sensor name has a text in every language; every language has exactly the keys and placeholders of `en` |
+| `config_flow/test_config_schema.py` | The `gree_custom:` YAML schema: the shipped `manual-configuration.yaml`, the defaults of a minimal device, the VRF MAC forms, and the blocks it refuses |
+| `config_flow/test_migration_convert.py` | The 4.x to 5.0 conversion in `migration.py`: defaults left out, swing modes by wire value, the VRF key, the unique ID map and the generated YAML block |
 
-606 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
+726 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
 One config flow test is a strict `xfail`: it shows a known defect and starts to
 fail as soon as the defect is fixed, so the marker gets removed with the fix.
 Check the coverage of the day with:
@@ -110,7 +112,8 @@ That needs `pytest-cov`, which is not a dependency of the suite.
 ### What is not covered yet
 
 The entities, the poll cycle of the coordinator, the services, the DHCP step
-and the migration from 4.x. The config flow tests set entries up and unload
+and the migration steps from 4.x that move entities and entries (the conversion
+of the config is covered). The config flow tests set entries up and unload
 them, so the entities are created, but no test checks what they show.
 
 So a green suite does not mean a change is safe. Say in the PR what else you
@@ -180,7 +183,7 @@ none of that.
 
 A new failure mode is a new keyword on `FakeGreeDevice`, not a new class. The
 ones that exist are `answer_scan`, `answer_bind`, `scan_delay`, `reply_delay`,
-`max_columns`, `unsupported_props`, `ignored_props`, `ignore_first`, `drop_after`, `raw_reply`,
+`max_columns`, `silent_above`, `unsupported_props`, `ignored_props`, `ignore_first`, `drop_after`, `raw_reply`,
 `reply_key`, `answer_status`, `scan_info`, `stale_reads_after_cmd` and
 `apply_commands`. There is also `rotate_key()`, for a device that hands out a
 new session key, and `catch_up()`, which ends the stale reads at once.

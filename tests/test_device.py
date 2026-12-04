@@ -69,7 +69,7 @@ LIVE_VALUES: dict[str, Any] = {
     GreeProp.FEATURE_HUMIDITY_TARGET.value: 6,
     InfoProp.HID.value: "362001065279+U-CS532Z(LT)V3.75.bin",
     InfoProp.PROTOCOL_VERSION.value: "V1.2.1",
-    InfoProp.DEVICE_NAME.value: "Zolderkamer",
+    InfoProp.DEVICE_NAME.value: "Study",
     InfoProp.MODEL_TYPE.value: 32768,
     InfoProp.VENDER.value: 1,
 }
@@ -90,7 +90,7 @@ async def unit() -> AsyncIterator[FakeGreeDevice]:
 async def bind(unit: FakeGreeDevice) -> tuple[GreeDevice, GreeUdpTransport]:
     """Bind a device to a transport that points at the fake unit."""
     transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
-    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+    device = GreeDevice(name="Study", mac_addr=unit.mac)
     await device.bind_with_transport(
         local_controller_mac=unit.mac, local_transport=transport
     )
@@ -111,7 +111,7 @@ async def bound(unit: FakeGreeDevice) -> AsyncIterator[GreeDevice]:
 async def bound_sub_unit(unit: FakeGreeDevice) -> AsyncIterator[GreeDevice]:
     """Bind an indoor unit that sits behind the fake unit as its VRF gateway."""
     transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
-    device = GreeDevice(name="Zolderkamer VRF", mac_addr=f"{unit.mac}01")
+    device = GreeDevice(name="Study VRF", mac_addr=f"{unit.mac}01")
     await device.bind_with_transport(
         local_controller_mac=unit.mac, local_transport=transport
     )
@@ -142,7 +142,7 @@ async def test_bind_fetches_info_and_status(
 
 async def test_bind_without_a_transport_is_refused() -> None:
     """There is nothing to talk over."""
-    device = GreeDevice(name="Zolderkamer", mac_addr=DEFAULT_MAC)
+    device = GreeDevice(name="Study", mac_addr=DEFAULT_MAC)
 
     with pytest.raises(GreeBindingError, match="No transport provided"):
         await device.bind_with_transport()
@@ -153,7 +153,7 @@ async def test_bind_without_a_controller_mac_is_refused(
 ) -> None:
     """A transport with no controller MAC cannot be used, so no attempt is left."""
     transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
-    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+    device = GreeDevice(name="Study", mac_addr=unit.mac)
 
     try:
         with pytest.raises(GreeBindingError):
@@ -171,7 +171,7 @@ async def test_bind_fails_when_the_unit_never_answers(unit: FakeGreeDevice) -> N
     """The error from the last attempt is what the caller gets."""
     unit.answer_bind = False
     transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
-    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+    device = GreeDevice(name="Study", mac_addr=unit.mac)
 
     try:
         with pytest.raises(GreeBindingError):
@@ -185,7 +185,7 @@ async def test_bind_fails_when_the_unit_never_answers(unit: FakeGreeDevice) -> N
 
 
 async def test_a_unit_that_answers_an_empty_status_is_not_pruned(
-    unit: FakeGreeDevice,
+    unit: FakeGreeDevice, gree_logs: RecordingHandler
 ) -> None:
     """An empty status is a failed request, not proof that nothing is supported.
 
@@ -194,7 +194,8 @@ async def test_a_unit_that_answers_an_empty_status_is_not_pruned(
     """
     unit.max_columns = 0
     transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
-    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+    device = GreeDevice(name="Study", mac_addr=unit.mac)
+    polled_before = set(device._state.polled_properties)  # noqa: SLF001
 
     try:
         with pytest.raises(GreeProtocolError, match="returned no status values"):
@@ -203,6 +204,11 @@ async def test_a_unit_that_answers_an_empty_status_is_not_pruned(
             )
     finally:
         await transport.disconnect()
+
+    assert set(device._state.polled_properties) == polled_before  # noqa: SLF001
+    assert not any(
+        "is unsupported on this device" in line for line in gree_logs.messages()
+    )
 
 
 async def test_a_property_the_unit_does_not_answer_is_dropped(
@@ -217,6 +223,29 @@ async def test_a_property_the_unit_does_not_answer_is_dropped(
         assert device.supports_property(GreeProp.POWER)
     finally:
         await transport.disconnect()
+
+
+async def test_a_poll_after_the_bind_asks_only_the_kept_props(
+    unit: FakeGreeDevice,
+) -> None:
+    """A unit without a column limit gets every kept prop in one request.
+
+    The props the bind dropped stay out of every later poll.
+    """
+    unit.unsupported_props = {GreeProp.FEAT_TURBO_MODE.value}
+    device, transport = await bind(unit)
+
+    try:
+        unit.reset_record()
+        await device.fetch_device_status()
+    finally:
+        await transport.disconnect()
+
+    kept = {prop.value for prop in device._state.polled_properties}  # noqa: SLF001
+    polls = [pack["cols"] for pack in unit.packs if pack.get("t") == "status"]
+    assert len(polls) == 1
+    assert set(polls[0]) == kept
+    assert GreeProp.FEAT_TURBO_MODE.value not in polls[0]
 
 
 async def test_an_info_reply_with_a_value_missing_still_binds(
@@ -1300,7 +1329,7 @@ async def test_a_unit_that_binds_but_never_answers_a_status(
     monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
     unit.answer_status = False
     transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.2)
-    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+    device = GreeDevice(name="Study", mac_addr=unit.mac)
 
     try:
         with pytest.raises(GreeConnectionError):
@@ -1319,7 +1348,7 @@ async def test_an_mqtt_transport_without_a_controller_mac_is_skipped(
     """Without a MAC there is nothing to address, so the attempt is dropped."""
     monkeypatch.setattr(transport_mqtt.aiomqtt, "Client", FakeMqttClient)
     mqtt = GreeMqttTransport(user_id="1", token="t", region=GreeRegion.EU)
-    device = GreeDevice(name="Zolderkamer", mac_addr=DEFAULT_MAC)
+    device = GreeDevice(name="Study", mac_addr=DEFAULT_MAC)
 
     with pytest.raises(GreeBindingError):
         await device.bind_with_transport(mqtt_transport=mqtt)
@@ -1334,7 +1363,7 @@ async def test_a_firmware_check_without_a_code_gives_nothing(
     gree_logs: RecordingHandler,
 ) -> None:
     """A device that never reported its hid cannot be checked."""
-    device = GreeDevice(name="Zolderkamer", mac_addr=DEFAULT_MAC)
+    device = GreeDevice(name="Study", mac_addr=DEFAULT_MAC)
 
     assert await device.check_fw_updates() == (False, None)
     assert any("firmware code is unknown" in line for line in gree_logs.messages())
@@ -1601,9 +1630,7 @@ async def bind_with(
 ) -> tuple[GreeDevice, GreeUdpTransport]:
     """Bind a device with the capabilities of its configured features."""
     transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
-    device = GreeDevice(
-        name="Zolderkamer", mac_addr=unit.mac, capabilities=capabilities
-    )
+    device = GreeDevice(name="Study", mac_addr=unit.mac, capabilities=capabilities)
     await device.bind_with_transport(
         local_controller_mac=unit.mac, local_transport=transport
     )

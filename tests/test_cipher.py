@@ -22,17 +22,17 @@ import pytest
 
 # A 16 character key that is not a real device key.
 KNOWN_KEY = "0123456789abcdef"
-KNOWN_PLAINTEXT = '{"t":"status","mac":"f4911e3f1ac8","cols":["Pow"]}'
+KNOWN_PLAINTEXT = '{"t":"status","mac":"a1b2c3d4e5f6","cols":["Pow"]}'
 
 # Recorded once with the cryptography library, AES-128-ECB with PKCS7 padding.
-KNOWN_V1_CIPHERTEXT = "FpOYBS8AEeklmEYStgCWuseiQONapus4P2AVQRHQC1V0LLq9o6zhZRtI83BnX2rY2egG25oDL4XgMoDqgSfZKQ=="
+KNOWN_V1_CIPHERTEXT = "FpOYBS8AEeklmEYStgCWuiPk3KD3Zi9EVuKN7PpeKBVDDYCHDRq1SxMpjeyLvYoN2egG25oDL4XgMoDqgSfZKQ=="
 
 # Recorded once with AES-128-GCM, the protocol's fixed IV and its fixed
 # additional data.
 KNOWN_V2_CIPHERTEXT = (
-    "i3fKw/EEZf5wEbrPdpe/74zwHJNK6h57vF6PJMRL5k4nMzOtJl2tM9qX3jhp7vCMfNQ="
+    "i3fKw/EEZf5wEbrPdpe/74zwHJNK7RsgvwzZc5YfskspMzOtJl2tM9qX3jhp7vCMfNQ="
 )
-KNOWN_V2_TAG = "aVZV1ESZvzNSXEItbtUK4Q=="
+KNOWN_V2_TAG = "f3NinRCUZccLJ/8FirW7nA=="
 
 
 def test_v1_round_trip() -> None:

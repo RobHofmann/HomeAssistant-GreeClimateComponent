@@ -76,7 +76,7 @@ async def bind(
     unit.values[GreeProp.OP_MODE.value] = mode.value
     unit.values[GreeProp.FEATURE_HUMIDITY_CONTROL.value] = humidity.value
     unit.values[GreeProp.FEATURE_HUMIDITY_TARGET.value] = 9
-    device = GreeDevice(name="Zolderkamer", mac_addr=unit.mac)
+    device = GreeDevice(name="Study", mac_addr=unit.mac)
     await device.bind_with_transport(
         local_controller_mac=unit.mac, local_transport=transport
     )

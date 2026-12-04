@@ -318,7 +318,7 @@ async def unit() -> AsyncIterator[tuple[FakeGreeDevice, GreeDevice]]:
     fake.values.update({"Pow": 1, "Mod": 1, "SetTem": 24, "TemRec": 0, "TemUn": 0})
     await fake.start()
     transport = GreeUdpTransport(fake.host, fake.port, max_retries=1, timeout=0.3)
-    device = GreeDevice(name="Zolderkamer", mac_addr=fake.mac)
+    device = GreeDevice(name="Study", mac_addr=fake.mac)
     await device.bind_with_transport(
         local_controller_mac=fake.mac, local_transport=transport
     )
