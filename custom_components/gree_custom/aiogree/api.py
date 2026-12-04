@@ -947,16 +947,19 @@ def _bind_ciphers(
 ) -> list[CipherBase]:
     """Return the ciphers a bind tries, in order.
 
-    The given version comes first. With fallback, V1 and V2 follow. Without
-    it, V1 is the only one when no version is given.
+    The given version comes first, V1 when none is given. With fallback, the
+    other version follows. Every attempt uses the generic key of its version,
+    so the same version twice would only send the same request again.
     """
-    ciphers = [get_cipher(version)] if version is not None else []
+    first = version if version is not None else EncryptionVersion.V1
+    versions = [first]
     if fallback:
-        ciphers.append(get_cipher(EncryptionVersion.V1))
-        ciphers.append(get_cipher(EncryptionVersion.V2))
-    elif not ciphers:
-        ciphers.append(get_cipher(EncryptionVersion.V1))
-    return ciphers
+        versions.append(
+            EncryptionVersion.V2
+            if first == EncryptionVersion.V1
+            else EncryptionVersion.V1
+        )
+    return [get_cipher(v) for v in versions]
 
 
 async def gree_try_bind(

@@ -8,7 +8,7 @@ Facts about how Gree devices behave on the wire. Most of these are not visible f
 - V2 is AES-128 GCM with a fixed IV (`GCM_IV`) and a `tag` field in the packet.
 - `EncryptionVersion.V1 = 1`, `V2 = 2`. In config, `"0"` means auto detect: try V1, then V2.
 - V2 is only used locally. Over MQTT (cloud) the device always uses V1.
-- So a bind over MQTT tries V1 only, with no fallback to V2 (`bind_fallback` is False on `GreeMqttTransport`). The bind goes to the Gree relay server, not to the unit, and the relay server uses V1 for every unit. A V2 attempt would only cost a timeout.
+- So a bind over MQTT tries V1 only, with no fallback to V2 (`bind_fallback` is False on `GreeMqttTransport`). The bind goes to the Gree relay server, not to the unit, and the relay server uses V1 for every unit. A V2 attempt would only cost a timeout. A bind never tries one version twice: every attempt uses the generic key of its version, and the device key is only compared after the bind. With the fallback (UDP), the given version comes first, then the other one.
 - A device silently drops any pack it cannot decrypt. No reply is the normal sign of a wrong key, not an error message.
 
 ## Requests and batching
