@@ -2211,13 +2211,39 @@ async def test_an_empty_energy_answer_drops_elcall(unit: FakeGreeDevice) -> None
         await transport.disconnect()
 
 
-async def test_elcen_keeps_accepting_pushed_elcall_when_poll_omits_it(
+async def test_elcen_over_udp_without_elcall_drops_both(
     unit: FakeGreeDevice,
+) -> None:
+    """Over UDP no push arrives, so ElcEn=1 without ElcAll gives no energy sensor."""
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 1
+    unit.unsupported_props = {GreeProp.SENSOR_ENERGY_TOTAL.value}
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.supports_property(GreeProp.SENSOR_ENERGY_ENABLED)
+        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.energy_total_kwh is None
+
+        unit.reset_record()
+        await device.fetch_device_status()
+        polled = status_columns(unit)
+        assert GreeProp.SENSOR_ENERGY_ENABLED.value not in polled
+        assert GreeProp.SENSOR_ENERGY_TOTAL.value not in polled
+
+        # ElcAll is not accepted from anywhere else either.
+        device._process_new_state({GreeProp.SENSOR_ENERGY_TOTAL.value: "2908"})  # noqa: SLF001
+        assert device.energy_total_kwh is None
+    finally:
+        await transport.disconnect()
+
+
+async def test_elcen_keeps_accepting_pushed_elcall_when_poll_omits_it(
+    unit: FakeGreeDevice, broker: FakeMqttBroker
 ) -> None:
     """Firmware 2.07 answers ElcEn=1 in polls and sends ElcAll only via pushes."""
     unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 1
     unit.unsupported_props = {GreeProp.SENSOR_ENERGY_TOTAL.value}
-    device, transport = await bind(unit)
+    device, transport = await bind_over_mqtt(broker, unit)
 
     try:
         assert device.supports_property(GreeProp.SENSOR_ENERGY_ENABLED)

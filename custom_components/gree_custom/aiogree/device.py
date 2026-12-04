@@ -571,14 +571,19 @@ class GreeDevice:
         # Some units answer ElcEn=1 in status polls while sending ElcAll only in
         # unsolicited MQTT status pushes (seen on firmware 2.07, protocol 3.2.M).
         # So with ElcEn=1 a pushed ElcAll is accepted even when the status
-        # poll of the bind left ElcAll out.
+        # poll of the bind left ElcAll out, but only over a transport that
+        # delivers pushes. Over UDP no ElcAll would ever arrive, so ElcEn is
+        # dropped too and the unit gets no energy sensor.
         self._state.invalidate_missing_property_group([GreeProp.SENSOR_ENERGY_ENABLED])
         if not self._state.detects(GreeProp.SENSOR_ENERGY_ENABLED):
             self._state.invalidate_missing_property_group(
                 [GreeProp.SENSOR_ENERGY_TOTAL]
             )
         elif not self._state.detects(GreeProp.SENSOR_ENERGY_TOTAL):
-            self._state.accept_pushed(GreeProp.SENSOR_ENERGY_TOTAL)
+            if self.transport is not None and self.transport.pushes_status:
+                self._state.accept_pushed(GreeProp.SENSOR_ENERGY_TOTAL)
+            else:
+                self._state.remove(GreeProp.SENSOR_ENERGY_ENABLED)
 
         # The ducted unit of a zone controller answers StTem and StFahFlg too,
         # always with 0, the same as a zone set to 16 degrees Celsius. It has

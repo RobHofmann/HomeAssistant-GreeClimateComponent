@@ -107,6 +107,7 @@ State lives in `DeviceState`, one per device.
 - `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is never in `raw`, so it only needs the capability list.
 - `detects(prop)` is true if the device answered the prop at bind, whatever the capability list. The beeper is always detected.
 - `polled_properties` is the list that goes out on every poll. It only shrinks.
+- Push-only props (`_push_only_props`) are not polled, but are taken from a status the device sends on its own. `accept_pushed(prop)` moves a prop there from the poll list. They count as detected, and `apply_capabilities()` gates them like polled props. Only `ElcAll` uses this, on a unit that answers `ElcEn=1` over a transport that delivers pushes. See [protocol.md](protocol.md#energy-metering).
 
 ## Detection and capabilities
 

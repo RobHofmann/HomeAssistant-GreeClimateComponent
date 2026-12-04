@@ -4,6 +4,8 @@ A unit that answers ElcAll gets an enabled Energy sensor in kWh with state
 class total_increasing, suitable for the Home Assistant Energy dashboard.
 A value of 0 is valid for a new unit that has a meter (ElcEn=1). A unit that
 leaves ElcAll out, or answers 0 for it without ElcEn=1, gets no energy sensor.
+A unit that sends ElcAll only in pushes gets the sensor over the cloud, where
+pushes arrive, and not over UDP.
 """
 
 from custom_components.gree_custom.aiogree.api import GreeProp
@@ -14,7 +16,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from tests.config_flow.conftest import MAC_A, GreeEnv, add_entry
+from tests.config_flow.conftest import MAC_A, MAC_B, GreeEnv, add_entry
 
 
 def coordinator_of(entry: ConfigEntry) -> GreeCoordinator:
@@ -113,19 +115,35 @@ async def test_a_unit_answering_zero_for_both_gets_no_energy_sensor(
     assert entity_id is None
 
 
-async def test_a_unit_with_elcen_only_creates_sensor_and_accepts_push(
+async def test_a_local_unit_with_elcen_only_gets_no_energy_sensor(
     hass: HomeAssistant, gree: GreeEnv
 ) -> None:
-    """A unit with ElcEn=1 gets the sensor even before the first ElcAll push."""
+    """Over UDP no ElcAll push arrives, so the sensor would stay unknown for ever."""
     unit = gree.devices[MAC_A]
     unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 1
     unit.unsupported_props.add(GreeProp.SENSOR_ENERGY_TOTAL.value)
     host = await gree.start_udp(unit)
-    entry = await add_entry(hass, ["local"], [MAC_A], [host])
+    await add_entry(hass, ["local"], [MAC_A], [host])
 
     registry = er.async_get(hass)
     entity_id = registry.async_get_entity_id(
         "sensor", DOMAIN, f"{MAC_A}_{GATTR_ENERGY}"
+    )
+    assert entity_id is None
+
+
+async def test_a_unit_with_elcen_only_creates_sensor_and_accepts_push(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """A cloud unit with ElcEn=1 gets the sensor before the first ElcAll push."""
+    unit = gree.devices[MAC_B]
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 1
+    unit.unsupported_props.add(GreeProp.SENSOR_ENERGY_TOTAL.value)
+    entry = await add_entry(hass, ["cloud"], [MAC_B])
+
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{MAC_B}_{GATTR_ENERGY}"
     )
     assert entity_id is not None
 
