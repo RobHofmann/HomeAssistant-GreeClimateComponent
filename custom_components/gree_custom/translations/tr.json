@@ -279,6 +279,9 @@
             },
             "outdoor_coil_temperature": {
                 "name": "Dış Ünite Serpantin Sıcaklığı"
+            },
+            "energy": {
+                "name": "Enerji"
             }
         },
         "binary_sensor": {

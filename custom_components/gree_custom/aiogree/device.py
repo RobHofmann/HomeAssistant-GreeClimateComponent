@@ -35,6 +35,7 @@ from .api import (
 from .cloud_api import FirmwareInfoResponse, GreeRegion, gree_get_latest_firmware_info
 from .const import (
     DEFAULT_DEVICE_USERID,
+    ENERGY_SCALE,
     MAX_HUM_COOL_P,
     MAX_HUM_DRY_P,
     MIN_HUM_COOL_P,
@@ -561,6 +562,28 @@ class GreeDevice:
         # that the unit has no frequency. Some units answer 0 at all times
         # (issue 615). So the user turns the frequency on as a feature, and
         # compressor_running only trusts a 0 after a value above 0.
+        #
+        # Cumulative energy. ElcEn is kept only when it is not 0: it says that
+        # the unit has an energy meter. With it, ElcAll is kept at 0 too,
+        # because a new unit starts at 0. Without it, an ElcAll of 0 is
+        # dropped: a unit without a meter can answer 0 for the column, like
+        # the telemetry above.
+        # Some units answer ElcEn=1 in status polls while sending ElcAll only in
+        # unsolicited MQTT status pushes (seen on firmware 2.07, protocol 3.2.M).
+        # So with ElcEn=1 a pushed ElcAll is accepted even when the status
+        # poll of the bind left ElcAll out, but only over a transport that
+        # delivers pushes. Over UDP no ElcAll would ever arrive, so ElcEn is
+        # dropped too and the unit gets no energy sensor.
+        self._state.invalidate_missing_property_group([GreeProp.SENSOR_ENERGY_ENABLED])
+        if not self._state.detects(GreeProp.SENSOR_ENERGY_ENABLED):
+            self._state.invalidate_missing_property_group(
+                [GreeProp.SENSOR_ENERGY_TOTAL]
+            )
+        elif not self._state.detects(GreeProp.SENSOR_ENERGY_TOTAL):
+            if self.transport is not None and self.transport.pushes_status:
+                self._state.accept_pushed(GreeProp.SENSOR_ENERGY_TOTAL)
+            else:
+                self._state.remove(GreeProp.SENSOR_ENERGY_ENABLED)
 
         # The ducted unit of a zone controller answers StTem and StFahFlg too,
         # always with 0, the same as a zone set to 16 degrees Celsius. It has
@@ -977,6 +1000,18 @@ class GreeDevice:
     def outdoor_coil_temperature_c(self) -> int | None:
         """Return the outdoor unit coil temperature if available."""
         return self._telemetry_temperature_c(GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE)
+
+    @property
+    def energy_total_kwh(self) -> float | None:
+        """Return cumulative energy consumption in kWh if available."""
+        if not self._state.supports(GreeProp.SENSOR_ENERGY_TOTAL):
+            return None
+
+        raw = self._state.get(GreeProp.SENSOR_ENERGY_TOTAL)
+        if raw is None or raw < 0:
+            return None
+
+        return round(raw * ENERGY_SCALE, 1)
 
     @property
     def power_mode(self) -> bool:

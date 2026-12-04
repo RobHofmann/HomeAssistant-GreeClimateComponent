@@ -79,6 +79,8 @@ class GreeMqttTransport(GreeBaseTransport):
     # The cloud sends one reply two or three times, so a late copy can answer
     # a later request. See docs/protocol.md, section Cloud.
     repeats_replies = True
+    # The units publish their status on the status topic on their own.
+    pushes_status = True
 
     def __init__(
         self,

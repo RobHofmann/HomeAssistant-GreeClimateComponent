@@ -281,6 +281,9 @@
             },
             "outdoor_coil_temperature": {
                 "name": "Temperatura da Serpentina Exterior"
+            },
+            "energy": {
+                "name": "Energia"
             }
         },
         "switch": {

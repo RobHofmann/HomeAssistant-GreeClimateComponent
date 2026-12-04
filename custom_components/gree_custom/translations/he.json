@@ -279,6 +279,9 @@
             },
             "outdoor_coil_temperature": {
                 "name": "טמפרטורת סליל חיצוני"
+            },
+            "energy": {
+                "name": "אנרגיה"
             }
         },
         "binary_sensor": {

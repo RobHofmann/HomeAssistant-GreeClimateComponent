@@ -110,6 +110,11 @@ class GreeProp(StrEnum):
     SENSOR_COMPRESSOR_TEMPERATURE = "CompressorTem"
     SENSOR_INDOOR_COIL_TEMPERATURE = "InEvaTem"
     SENSOR_OUTDOOR_COIL_TEMPERATURE = "OutEvaTem"
+    # cumulative energy consumption in tenths of a kWh (not available on all units)
+    SENSOR_ENERGY_TOTAL = "ElcAll"
+    # energy metering enabled flag (1 when the unit has an energy counter; some
+    # units answer ElcEn=1 in polls and send ElcAll only in MQTT status pushes)
+    SENSOR_ENERGY_ENABLED = "ElcEn"
 
     # If set to 0 the unit will beep on every command
     BEEPER = "Buzzer_ON_OFF"
@@ -196,7 +201,6 @@ class OtherProps(StrEnum):
     UNKN_ElcDatDte = "ElcDatDte"
     UNKN_ElcDatHor = "ElcDatHor"
     UNKN_ElcDatMth = "ElcDatMth"
-    UNKN_ElcEn = "ElcEn"
     UNKN_ElcErg = "ElcErg"
     UNKN_ElcGear = "ElcGear"
     UNKN_ElcOnKwh = "ElcOnKwh"

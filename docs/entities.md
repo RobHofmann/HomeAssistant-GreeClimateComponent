@@ -74,6 +74,7 @@ Created when the unit has the sensor. Some are disabled by default: enable them 
 | Indoor Temperature | °C | yes | The room temperature the unit measures. |
 | Outdoor Temperature | °C | no, for a device added from 5.0 on | The outdoor unit's temperature sensor. A device that already had this sensor keeps it as it was. |
 | Indoor Humidity | % | yes | The room humidity the unit measures. |
+| Energy | kWh | yes | Cumulative energy consumption reported by the unit (`ElcAll`). Compatible with the Home Assistant Energy dashboard. |
 | Compressor Frequency | Hz | no | How fast the compressor runs. 0 while it rests. Needs the feature Compressor Running. Some units always report 0, also while the compressor runs. |
 | Compressor Temperature | °C | no | The temperature of the compressor. |
 | Indoor Coil Temperature | °C | no | The temperature of the coil in the indoor unit. |
@@ -145,7 +146,7 @@ With **Restore Entities** on, which is the default, the integration sends the la
 
 Three switches are always restored, whatever the option says: Beeper, Auto X-Fan and Auto Display Light. Their state lives in Home Assistant and not on the unit.
 
-Sensors and the Temperature Units select are not restored. They show the device values as soon as the first poll comes in. A select that was unavailable when Home Assistant stopped, because the unit was in another mode, is not restored either.
+Sensors and the Temperature Units select are not restored. They show the device values as soon as the first poll comes in. The Energy sensor is the exception: it restores its last known Home Assistant value across restarts until the unit sends a new reading (it never writes to the unit). If the sensor was set to show another unit than kWh, the value is not restored and the sensor is unknown until the next reading. A select that was unavailable when Home Assistant stopped, because the unit was in another mode, is not restored either.
 
 ## Polling and pushed updates
 

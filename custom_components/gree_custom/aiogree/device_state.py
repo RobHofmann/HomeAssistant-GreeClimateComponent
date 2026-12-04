@@ -55,6 +55,9 @@ class DeviceState:
 
         # Poll everything but beeper
         self._props_to_poll: tuple[GreeProp, ...] = POLLED_PROPS
+        # Props not polled (not answered in status requests) but accepted from
+        # unsolicited status pushes, such as ElcAll when ElcEn=1.
+        self._push_only_props: set[GreeProp] = set()
 
         # What the device answered at bind, whatever the capabilities. None
         # until the first bind is done, see apply_capabilities.
@@ -206,7 +209,7 @@ class DeviceState:
                 if key in PROP_KEY_TO_ENUM:
                     prop = PROP_KEY_TO_ENUM[key]
 
-                    if prop in self._props_to_poll:
+                    if prop in self._props_to_poll or prop in self._push_only_props:
                         self._raw[prop] = int(value)
                         self._confirm_hold(prop, self._raw[prop])
 
@@ -255,11 +258,22 @@ class DeviceState:
     def remove(self, prop: GreeProp) -> None:
         """Remove a property from being polled."""
         self._props_to_poll = tuple(p for p in self._props_to_poll if p != prop)
+        self._push_only_props.discard(prop)
         self._raw.pop(prop, None)
         self._pending.pop(prop, None)
         self._held.pop(prop, None)
         _LOGGER.debug(
             "[%s] No longer updating property: %s", self._device_id, repr(prop)
+        )
+
+    def accept_pushed(self, prop: GreeProp) -> None:
+        """Stop polling a property while still accepting it in pushed updates."""
+        self._props_to_poll = tuple(p for p in self._props_to_poll if p != prop)
+        self._push_only_props.add(prop)
+        _LOGGER.debug(
+            "[%s] Accepting pushed updates only for property: %s",
+            self._device_id,
+            repr(prop),
         )
 
     def invalidate_missing_properties(self) -> None:
@@ -282,7 +296,7 @@ class DeviceState:
         Call it at the end of the pruning of a bind, so the detected set is
         complete and holds only the columns that are kept.
         """
-        detected = set(self._props_to_poll) | WRITE_ONLY_PROPS
+        detected = set(self._props_to_poll) | self._push_only_props | WRITE_ONLY_PROPS
         if self._detected is not None:
             # A later bind of the same object only polls the gated list, so it
             # cannot see the props outside the capabilities. Keep what the
@@ -290,7 +304,11 @@ class DeviceState:
             detected |= self._detected - self._capabilities
         self._detected = frozenset(detected)
 
-        gated = [p for p in self._props_to_poll if p not in self._capabilities]
+        gated = [
+            p
+            for p in (*self._props_to_poll, *self._push_only_props)
+            if p not in self._capabilities
+        ]
         for prop in gated:
             self.remove(prop)
 
