@@ -100,7 +100,7 @@ and says what to report.
 | `config_flow/test_migration_convert.py` | The 4.x to 5.0 conversion in `migration.py`: defaults left out, swing modes by wire value, the VRF key, the unique ID map and the generated YAML block |
 | `config_flow/test_legacy_entries_repair.py` | The repair issue `legacy_entries` and its fix flow: which disabled 4.x entries it offers and removes, and which it keeps (an enabled entry, a device that did not move, an entry a YAML device needs, the built-in `gree` entry, an installed 4.x folder) |
 
-763 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
+779 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
 One config flow test is a strict `xfail`: it shows a known defect and starts to
 fail as soon as the defect is fixed, so the marker gets removed with the fix.
 Check the coverage of the day with:
