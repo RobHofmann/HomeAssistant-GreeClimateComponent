@@ -97,8 +97,9 @@ and says what to report.
 | `config_flow/test_translations.py` | Every config flow key, exception and sensor name has a text in every language; every language has exactly the keys and placeholders of `en` |
 | `config_flow/test_config_schema.py` | The `gree_custom:` YAML schema: the shipped `manual-configuration.yaml`, the defaults of a minimal device, the VRF MAC forms, and the blocks it refuses |
 | `config_flow/test_migration_convert.py` | The 4.x to 5.0 conversion in `migration.py`: defaults left out, swing modes by wire value, the VRF key, the unique ID map and the generated YAML block |
+| `config_flow/test_legacy_entries_repair.py` | The repair issue `legacy_entries` and its fix flow: which disabled 4.x entries it offers and removes, and which it keeps (an enabled entry, a device that did not move, an entry a YAML device needs, the built-in `gree` entry, an installed 4.x folder) |
 
-726 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
+736 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
 One config flow test is a strict `xfail`: it shows a known defect and starts to
 fail as soon as the defect is fixed, so the marker gets removed with the fix.
 Check the coverage of the day with:
@@ -113,7 +114,7 @@ That needs `pytest-cov`, which is not a dependency of the suite.
 
 The entities, the poll cycle of the coordinator, the services, the DHCP step
 and the migration steps from 4.x that move entities and entries (the conversion
-of the config is covered). The config flow tests set entries up and unload
+of the config and the removal of old entries by the repair are covered). The config flow tests set entries up and unload
 them, so the entities are created, but no test checks what they show.
 
 So a green suite does not mean a change is safe. Say in the PR what else you
