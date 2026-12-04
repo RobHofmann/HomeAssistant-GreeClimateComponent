@@ -146,7 +146,7 @@ With **Restore Entities** on, which is the default, the integration sends the la
 
 Three switches are always restored, whatever the option says: Beeper, Auto X-Fan and Auto Display Light. Their state lives in Home Assistant and not on the unit.
 
-Sensors and the Temperature Units select are not restored. They show the device values as soon as the first poll comes in. The Energy sensor is the exception: it restores its last known Home Assistant value across restarts until the unit sends a new reading (it never writes to the unit). A select that was unavailable when Home Assistant stopped, because the unit was in another mode, is not restored either.
+Sensors and the Temperature Units select are not restored. They show the device values as soon as the first poll comes in. The Energy sensor is the exception: it restores its last known Home Assistant value across restarts until the unit sends a new reading (it never writes to the unit). If the sensor was set to show another unit than kWh, the value is not restored and the sensor is unknown until the next reading. A select that was unavailable when Home Assistant stopped, because the unit was in another mode, is not restored either.
 
 ## Polling and pushed updates
 

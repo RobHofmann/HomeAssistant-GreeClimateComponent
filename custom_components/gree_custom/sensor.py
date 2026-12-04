@@ -7,13 +7,13 @@ import logging
 from typing import override
 
 from homeassistant.components.sensor import (
-    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
 )
 from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
     PERCENTAGE,
     EntityCategory,
     UnitOfEnergy,
@@ -177,12 +177,13 @@ async def async_setup_entry(
         )
 
         entities.extend(
-            # Energy (ElcAll) can arrive only in a push every few hours, so
-            # only that sensor restores its last value over a restart.
-            GreeEnergySensor(description, coordinator, coordinator.check_availability)
-            if description.key == GATTR_ENERGY
-            else GreeSensor(
-                description, coordinator, False, coordinator.check_availability
+            GreeSensor(
+                description,
+                coordinator,
+                # Only Energy is restored, whatever the option says: ElcAll
+                # can arrive only in a push every few hours.
+                description.key == GATTR_ENERGY,
+                coordinator.check_availability,
             )
             for description in descriptions
         )
@@ -215,57 +216,17 @@ class GreeSensor(GreeEntity, SensorEntity, RestoreEntity):  # pyright: ignore[re
     @property
     @override
     def native_value(self) -> StateType | date | datetime | Decimal:
-        """Return the state of the sensor."""
+        """Return the state of the sensor.
+
+        A restored sensor returns its last known value, so a reading that
+        goes missing does not make a total_increasing sensor go down.
+        """
+        if self.restore_state:
+            return self._attr_native_value
         return self.entity_description.value_func(self.device)
 
-    @override
-    async def async_added_to_hass(self) -> None:
-        """Handle entity which will be added."""
-        await super().async_added_to_hass()
-        # Restore last HA state to device if applicable
-        if self.restore_state:
-            last_state = await self.async_get_last_state()
-            if last_state is not None:
-                _LOGGER.debug(
-                    "Restoring state for %s: %s", self.unique_id, last_state.state
-                )
-                if last_state.state not in (None, "unknown", "unavailable"):
-                    try:
-                        self._attr_native_value = float(last_state.state)
-                    except ValueError as err:
-                        _LOGGER.error(
-                            "Failed to restore state for %s: %s",
-                            self.entity_id,
-                            repr(err),
-                        )
-
-
-class GreeEnergySensor(GreeSensor, RestoreSensor):  # pyright: ignore[reportIncompatibleVariableOverride]
-    """The cumulative energy sensor, which keeps its last known value.
-
-    Some units send ElcAll only in a push every few hours. So the sensor
-    restores its last value when Home Assistant starts, and keeps the last
-    value the device reported when a reading goes missing: a
-    total_increasing sensor must not go down.
-    """
-
-    def __init__(
-        self,
-        description: GreeSensorDescription,
-        coordinator: GreeCoordinator,
-        check_availability: bool = True,
-    ) -> None:
-        """Initialize the sensor. The restore of the base class is not used."""
-        super().__init__(description, coordinator, False, check_availability)
-
-    @property
-    @override
-    def native_value(self) -> StateType | date | datetime | Decimal:
-        """Return the last known value."""
-        return self._attr_native_value
-
     def _take_reported_value(self) -> None:
-        """Keep the value of the device, when it has one."""
+        """Keep the value of the device as the last known value, when it has one."""
         value = self.entity_description.value_func(self.device)
         if value is not None:
             self._attr_native_value = value
@@ -274,18 +235,37 @@ class GreeEnergySensor(GreeSensor, RestoreSensor):  # pyright: ignore[reportInco
     @override
     def _handle_coordinator_update(self) -> None:
         """Take the new value of a poll or a push."""
-        self._take_reported_value()
+        if self.restore_state:
+            self._take_reported_value()
         super()._handle_coordinator_update()
 
     @override
     async def async_added_to_hass(self) -> None:
-        """Restore the last value, then take what the device already reported."""
+        """Handle entity which will be added."""
         await super().async_added_to_hass()
+        if not self.restore_state:
+            return
 
-        last_data = await self.async_get_last_sensor_data()
-        if last_data is not None and isinstance(
-            last_data.native_value, int | float | Decimal
+        # Restore the last HA state. The state is in the unit the user chose
+        # for the entity, so it is only taken when that is the native unit.
+        last_state = await self.async_get_last_state()
+        if (
+            last_state is not None
+            and last_state.state not in (None, "unknown", "unavailable")
+            and last_state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+            == self.native_unit_of_measurement
         ):
-            self._attr_native_value = float(last_data.native_value)
+            _LOGGER.debug(
+                "Restoring state for %s: %s", self.unique_id, last_state.state
+            )
+            try:
+                self._attr_native_value = float(last_state.state)
+            except ValueError as err:
+                _LOGGER.error(
+                    "Failed to restore state for %s: %s",
+                    self.entity_id,
+                    repr(err),
+                )
 
+        # What the device already reported wins over the restored value.
         self._take_reported_value()

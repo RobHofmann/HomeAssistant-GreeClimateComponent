@@ -164,7 +164,7 @@ async def test_a_unit_with_elcen_only_creates_sensor_and_accepts_push(
     assert updated is not None
     assert updated.state == "290.8"
 
-    # Reload the entry without a new ElcAll push: RestoreSensor keeps 290.8
+    # Reload the entry without a new ElcAll push: the restored state keeps 290.8
     # instead of dropping back to unknown, and a later push replaces it.
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
@@ -200,3 +200,53 @@ async def test_a_unit_with_elcen_only_creates_sensor_and_accepts_push(
     after_missing = hass.states.get(entity_id)
     assert after_missing is not None
     assert after_missing.state == "291.2"
+
+
+async def test_a_state_in_another_unit_is_not_restored(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """The restored state is in the unit of the user, so only kWh is taken back."""
+    unit = gree.devices[MAC_B]
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 1
+    unit.unsupported_props.add(GreeProp.SENSOR_ENERGY_TOTAL.value)
+    entry = await add_entry(hass, ["cloud"], [MAC_B])
+
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{MAC_B}_{GATTR_ENERGY}"
+    )
+    assert entity_id is not None
+
+    push = {GreeProp.SENSOR_ENERGY_TOTAL.value: "2908"}
+    coordinator = coordinator_of(entry)
+    coordinator.device._device_pushed_status(push)  # noqa: SLF001
+    coordinator._device_pushed_status(push)  # noqa: SLF001
+    await hass.async_block_till_done()
+
+    # The user shows the sensor in Wh, so its state is now 290800.
+    registry.async_update_entity_options(
+        entity_id, "sensor", {"unit_of_measurement": UnitOfEnergy.WATT_HOUR}
+    )
+    await hass.async_block_till_done()
+    in_wh = hass.states.get(entity_id)
+    assert in_wh is not None
+    assert float(in_wh.state) == 290800
+
+    # A reload must not read 290800 back as kWh. Without a push the sensor
+    # is unknown, and the next push sets it again.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    restored = hass.states.get(entity_id)
+    assert restored is not None
+    assert restored.state == "unknown"
+
+    push = {GreeProp.SENSOR_ENERGY_TOTAL.value: "2912"}
+    reloaded_coordinator = coordinator_of(entry)
+    reloaded_coordinator.device._device_pushed_status(push)  # noqa: SLF001
+    reloaded_coordinator._device_pushed_status(push)  # noqa: SLF001
+    await hass.async_block_till_done()
+
+    after_push = hass.states.get(entity_id)
+    assert after_push is not None
+    assert float(after_push.state) == 291200
