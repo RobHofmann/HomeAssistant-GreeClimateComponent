@@ -649,3 +649,66 @@ def test_the_transport_names_itself_by_account_and_region(
 ) -> None:
     """Log lines carry this, so it has to say which account and region."""
     assert str(transport) == "MQTT(4242, EU)"
+
+
+async def test_a_copy_of_an_empty_reply_is_not_the_answer(
+    transport: GreeMqttTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A gateway repeats its replies; an empty one passes any content check.
+
+    The copy arrives after the next request went out. It must not be taken as
+    the answer to that request: the real answer comes right after it.
+    """
+    monkeypatch.setattr(transport_mqtt, "DUPLICATE_RESPONSE_WINDOW", 5.0)
+    await add(transport)
+    empty = '{"t":"dat","cols":[]}'
+
+    first = asyncio.ensure_future(transport.request(MAC, '{"t":"a"}'))
+    await settle()
+    broker().deliver(f"response/{MAC}", empty)
+    assert await first == empty
+
+    second = asyncio.ensure_future(
+        transport.request(MAC, '{"t":"b"}', is_reply=lambda raw: True)
+    )
+    await settle()
+    broker().deliver(f"response/{MAC}", empty)
+    await settle()
+    assert not second.done()
+
+    broker().deliver(f"response/{MAC}", '{"t":"dat","cols":["Pow"]}')
+    assert await second == '{"t":"dat","cols":["Pow"]}'
+
+
+async def test_an_equal_answer_inside_the_window_is_not_lost(
+    transport: GreeMqttTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An idle unit answers two requests in a row with the same bytes."""
+    monkeypatch.setattr(transport_mqtt, "DUPLICATE_RESPONSE_WINDOW", 5.0)
+    monkeypatch.setattr(transport_mqtt, "COPY_GRACE", 0.1)
+    await add(transport)
+
+    first = asyncio.ensure_future(transport.request(MAC, '{"t":"a"}'))
+    await settle()
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+    await first
+
+    second = asyncio.ensure_future(transport.request(MAC, '{"t":"b"}'))
+    await settle()
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+    assert await second == '{"t":"dat"}'
+
+
+async def test_an_equal_answer_after_the_window_is_taken_at_once(
+    transport: GreeMqttTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Polls a minute apart are never taken for copies."""
+    monkeypatch.setattr(transport_mqtt, "DUPLICATE_RESPONSE_WINDOW", 0.0)
+    monkeypatch.setattr(transport_mqtt, "COPY_GRACE", 5.0)
+    await add(transport)
+
+    for _ in range(2):
+        task = asyncio.ensure_future(transport.request(MAC, '{"t":"status"}'))
+        await settle()
+        broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+        assert await asyncio.wait_for(task, 1) == '{"t":"dat"}'
