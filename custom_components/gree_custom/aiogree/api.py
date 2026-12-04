@@ -89,12 +89,14 @@ class GreeProp(StrEnum):
     FEAT_AUXILIARY_HEAT = "AssHt"
 
     # SENSORS
-    # indoor temperature sensors, used to read the current room temperature, if available, ordered by preference
-    SENSOR_INDOOR_TEMPERATURE_1 = "EnvTem"
-    SENSOR_INDOOR_TEMPERATURE_2 = "TemSen"  # value heavily varies with operation mode
+    # indoor temperature sensors, used to read the current room temperature, if available, ordered by preference.
+    # TemSen is what the unit regulates on and what the Gree app shows. With Heat selected,
+    # EnvTem reads about 3 degrees higher (issue 592, see docs/protocol.md).
+    SENSOR_INDOOR_TEMPERATURE_1 = "TemSen"
+    SENSOR_INDOOR_TEMPERATURE_2 = "EnvTem"
     # outside temperature sensors, used to read the current outdoors temperature, if available, ordered by preference
-    SENSOR_OUTSIDE_TEMPERATURE_1 = "OutEnvTem"
-    SENSOR_OUTSIDE_TEMPERATURE_2 = "TemsSenOut"
+    SENSOR_OUTSIDE_TEMPERATURE_1 = "TemsSenOut"
+    SENSOR_OUTSIDE_TEMPERATURE_2 = "OutEnvTem"
     # indoor humidity sensor, used to read the current room humidity, if available, ordered by preference
     SENSOR_HUMIDITY_1 = "DwatSen"
     SENSOR_HUMIDITY_2 = "HumSen"

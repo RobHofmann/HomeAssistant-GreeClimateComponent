@@ -62,7 +62,7 @@ LIVE_VALUES: dict[str, Any] = {
     GreeProp.TARGET_TEMPERATURE_1.value: 21,
     GreeProp.TARGET_TEMPERATURE_BIT_1.value: 0,
     GreeProp.TARGET_TEMPERATURE_UNIT_1.value: TemperatureUnits.C.value,
-    GreeProp.SENSOR_INDOOR_TEMPERATURE_2.value: 61,
+    GreeProp.SENSOR_INDOOR_TEMPERATURE_1.value: 61,
     GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value: 52,
     GreeProp.SENSOR_HUMIDITY_1.value: 55,
     GreeProp.FEATURE_HUMIDITY_CONTROL.value: HumidityControlMode.disabled.value,
@@ -259,8 +259,68 @@ async def test_only_the_sensor_that_reports_is_kept(unit: FakeGreeDevice) -> Non
     device, transport = await bind(unit)
 
     try:
-        assert device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_2)
-        assert not device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_1)
+        assert device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_1)
+        assert not device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_2)
+    finally:
+        await transport.disconnect()
+
+
+async def test_the_room_temperature_prefers_temsen(unit: FakeGreeDevice) -> None:
+    """A unit that answers both room columns shows TemSen (issue 592).
+
+    In Heat, EnvTem reads about 3 degrees above TemSen. The unit regulates on
+    TemSen, and the Gree app shows it, so the room and the target agree.
+    """
+    unit.values.update({"TemSen": 61, "EnvTem": 64})
+    device, transport = await bind(unit)
+
+    try:
+        assert device.indoors_temperature_c == 21
+        assert device.supports_property(GreeProp("TemSen"))
+        assert not device.supports_property(GreeProp("EnvTem"))
+    finally:
+        await transport.disconnect()
+
+
+async def test_the_room_temperature_falls_back_to_envtem(
+    unit: FakeGreeDevice,
+) -> None:
+    """A unit that answers TemSen with 0 shows EnvTem."""
+    unit.values.update({"TemSen": 0, "EnvTem": 64})
+    device, transport = await bind(unit)
+
+    try:
+        assert device.indoors_temperature_c == 24
+        assert device.supports_property(GreeProp("EnvTem"))
+        assert not device.supports_property(GreeProp("TemSen"))
+    finally:
+        await transport.disconnect()
+
+
+async def test_the_outdoor_temperature_prefers_temssenout(
+    unit: FakeGreeDevice,
+) -> None:
+    """A unit that answers both outdoor columns shows TemsSenOut (issue 592)."""
+    unit.values.update({"TemSen": 61, "TemsSenOut": 45, "OutEnvTem": 52})
+    device, transport = await bind(unit)
+
+    try:
+        assert device.outdoors_temperature_c == 5
+        assert not device.supports_property(GreeProp("OutEnvTem"))
+    finally:
+        await transport.disconnect()
+
+
+async def test_the_outdoor_temperature_falls_back_to_outenvtem(
+    unit: FakeGreeDevice,
+) -> None:
+    """A unit that answers TemsSenOut with 0 shows OutEnvTem."""
+    unit.values.update({"TemSen": 61, "TemsSenOut": 0, "OutEnvTem": 52})
+    device, transport = await bind(unit)
+
+    try:
+        assert device.outdoors_temperature_c == 12
+        assert not device.supports_property(GreeProp("TemsSenOut"))
     finally:
         await transport.disconnect()
 
@@ -290,7 +350,7 @@ async def outdoor_unit(
     """Bind a unit with the given raw room and outdoor values."""
     unit.values.update(
         {
-            GreeProp.SENSOR_INDOOR_TEMPERATURE_2.value: room_raw,
+            GreeProp.SENSOR_INDOOR_TEMPERATURE_1.value: room_raw,
             GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value: outdoor_raw,
         }
     )
@@ -570,7 +630,7 @@ async def test_telemetry_temperatures_follow_the_room_sensor_offset(
     """
     unit.values.update(
         {
-            GreeProp.SENSOR_INDOOR_TEMPERATURE_2.value: 20,
+            GreeProp.SENSOR_INDOOR_TEMPERATURE_1.value: 20,
             GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE.value: 48,
         }
     )
