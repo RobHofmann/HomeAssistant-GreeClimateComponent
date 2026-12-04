@@ -81,8 +81,9 @@ async def test_a_new_unit_reporting_zero_energy_keeps_the_sensor(
 async def test_a_unit_without_energy_meter_gets_no_energy_sensor(
     hass: HomeAssistant, gree: GreeEnv
 ) -> None:
-    """A unit that leaves ElcAll out gets no energy sensor."""
+    """A unit that leaves ElcAll out and reports ElcEn=0 gets no energy sensor."""
     unit = gree.devices[MAC_A]
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 0
     unit.unsupported_props.add(GreeProp.SENSOR_ENERGY_TOTAL.value)
     host = await gree.start_udp(unit)
     await add_entry(hass, ["local"], [MAC_A], [host])
@@ -92,3 +93,37 @@ async def test_a_unit_without_energy_meter_gets_no_energy_sensor(
         "sensor", DOMAIN, f"{MAC_A}_{GATTR_ENERGY}"
     )
     assert entity_id is None
+
+
+async def test_a_unit_with_elcen_only_creates_sensor_and_accepts_push(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """A unit with ElcEn=1 gets the sensor even before the first ElcAll push."""
+    unit = gree.devices[MAC_A]
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 1
+    unit.unsupported_props.add(GreeProp.SENSOR_ENERGY_TOTAL.value)
+    host = await gree.start_udp(unit)
+    entry = await add_entry(hass, ["local"], [MAC_A], [host])
+
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{MAC_A}_{GATTR_ENERGY}"
+    )
+    assert entity_id is not None
+
+    initial = hass.states.get(entity_id)
+    assert initial is not None
+    assert initial.state == "unknown"
+
+    coordinator = coordinator_of(entry)
+    coordinator.device._device_pushed_status(  # noqa: SLF001
+        {GreeProp.SENSOR_ENERGY_TOTAL.value: "2908"}
+    )
+    coordinator._device_pushed_status(  # noqa: SLF001
+        {GreeProp.SENSOR_ENERGY_TOTAL.value: "2908"}
+    )
+    await hass.async_block_till_done()
+
+    updated = hass.states.get(entity_id)
+    assert updated is not None
+    assert updated.state == "290.8"

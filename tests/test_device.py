@@ -2170,3 +2170,41 @@ async def test_an_empty_energy_answer_drops_elcall(unit: FakeGreeDevice) -> None
         assert device.energy_total_kwh is None
     finally:
         await transport.disconnect()
+
+
+async def test_elcen_keeps_accepting_pushed_elcall_when_poll_omits_it(
+    unit: FakeGreeDevice,
+) -> None:
+    """Firmware 2.07 answers ElcEn=1 in polls and sends ElcAll only via pushes."""
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 1
+    unit.unsupported_props = {GreeProp.SENSOR_ENERGY_TOTAL.value}
+    device, transport = await bind(unit)
+
+    try:
+        assert device.supports_property(GreeProp.SENSOR_ENERGY_ENABLED)
+        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.energy_total_kwh is None
+
+        # ElcAll is no longer polled, so subsequent polls do not ask for it.
+        unit.reset_record()
+        await device.fetch_device_status()
+        polled = [
+            col
+            for pack in unit.packs
+            if pack.get("t") == "status"
+            for col in pack["cols"]
+        ]
+        assert GreeProp.SENSOR_ENERGY_TOTAL.value not in polled
+
+        # An unsolicited status push carrying ElcAll is still accepted.
+        device._process_new_state({GreeProp.SENSOR_ENERGY_TOTAL.value: "2908"})  # noqa: SLF001
+        assert device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.energy_total_kwh == 290.8
+    finally:
+        await transport.disconnect()
+
+
+def test_elcen_is_asked_only_once_in_a_full_sweep() -> None:
+    """ElcEn moved from OtherProps to GreeProp, not into both."""
+    assert GreeProp.SENSOR_ENERGY_ENABLED.value == "ElcEn"
+    assert "ElcEn" not in {prop.value for prop in OtherProps}
