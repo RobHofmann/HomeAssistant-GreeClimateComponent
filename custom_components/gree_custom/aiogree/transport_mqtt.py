@@ -8,6 +8,7 @@ import json
 import logging
 import random
 import ssl
+import time
 from typing import NamedTuple, override
 
 import aiomqtt
@@ -18,6 +19,16 @@ from .transport import GreeBaseTransport
 
 _LOGGER = logging.getLogger(__name__)
 
+
+# A gateway sub-unit (#622) can publish the same
+# response two or three times, from 7 to about 200 ms apart. A copy of an
+# empty reply ('cols': []) or of the bind reply passes is_reply, so a payload
+# that is byte for byte the previous response of the controller, inside this
+# window, is taken for a copy. The request then waits COPY_GRACE for another
+# answer, and takes the copy if none comes (an idle unit answers with the same
+# bytes, so an equal answer is not always a copy).
+DUPLICATE_RESPONSE_WINDOW = 0.5
+COPY_GRACE = 0.5
 
 MQTT_SERVERS = {
     GreeRegion.AU: "mqtt-au.gree.com",
@@ -86,6 +97,10 @@ class GreeMqttTransport(GreeBaseTransport):
         # not tell their responses apart.
         self._request_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._pending: dict[str, _PendingRequest] = {}
+        # Last response per controller: (payload, monotonic arrival time),
+        # and the copy ignored for the pending request with its grace timer.
+        self._last_response: dict[str, tuple[str, float]] = {}
+        self._pending_copy: dict[str, tuple[str, asyncio.TimerHandle]] = {}
 
     @override
     def __str__(self) -> str:
@@ -148,6 +163,9 @@ class GreeMqttTransport(GreeBaseTransport):
             self._receive_task = None
 
         self._pending.clear()
+        for _payload, timer in self._pending_copy.values():
+            timer.cancel()
+        self._pending_copy.clear()
 
         self._connected = False
         _LOGGER.debug("Disconnected from MQTT broker")
@@ -238,6 +256,9 @@ class GreeMqttTransport(GreeBaseTransport):
                 )
 
             finally:
+                copy = self._pending_copy.pop(controller, None)
+                if copy is not None:
+                    copy[1].cancel()
                 # disconnect() may have cleared it, so remove only our own.
                 if self._pending.get(controller) is pending:
                     del self._pending[controller]
@@ -246,6 +267,16 @@ class GreeMqttTransport(GreeBaseTransport):
         """Complete the request of the topic's controller, if this is its reply."""
         segments = _topic_segments(topic)
         controller = segments[1] if len(segments) > 1 else ""
+        now = time.monotonic()
+        last = self._last_response.get(controller)
+        is_copy = (
+            last is not None
+            and last[0] == payload
+            and now - last[1] < DUPLICATE_RESPONSE_WINDOW
+        )
+        # Every response moves the window on, so a slow burst is caught
+        self._last_response[controller] = (payload, now)
+
         pending = self._pending.get(controller)
         if pending is None or pending.future.done():
             _LOGGER.debug("Ignoring MQTT response on %s: no request is waiting", topic)
@@ -256,6 +287,18 @@ class GreeMqttTransport(GreeBaseTransport):
                 "Ignoring MQTT response on %s: not the topic of the pending request",
                 topic,
             )
+            return
+
+        if is_copy:
+            _LOGGER.debug(
+                "Ignoring MQTT response on %s: same bytes as the previous response",
+                topic,
+            )
+            if controller not in self._pending_copy:
+                timer = asyncio.get_running_loop().call_later(
+                    COPY_GRACE, self._answer_with_copy, controller, pending
+                )
+                self._pending_copy[controller] = (payload, timer)
             return
 
         if pending.is_reply is not None:
@@ -273,6 +316,16 @@ class GreeMqttTransport(GreeBaseTransport):
                 return
 
         pending.future.set_result(payload)
+
+    def _answer_with_copy(self, controller: str, pending: _PendingRequest) -> None:
+        """Take the ignored copy as the answer when no other answer came."""
+        copy = self._pending_copy.pop(controller, None)
+        if (
+            copy is not None
+            and self._pending.get(controller) is pending
+            and not pending.future.done()
+        ):
+            pending.future.set_result(copy[0])
 
     def _receive_task_done(self, task: asyncio.Task[None]) -> None:
         """Handle receive task completion."""
