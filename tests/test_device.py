@@ -1424,7 +1424,7 @@ async def test_the_plain_feature_switches(bound: GreeDevice) -> None:
 async def test_quiet_is_sent_as_the_app_sends_it(
     unit: FakeGreeDevice, bound: GreeDevice, on: bool, sent: int
 ) -> None:
-    """The Gree app sends Quiet 2. On some units 1 is another Quiet mode (issue #491)."""
+    """The Gree app sends Quiet 2. On some units Quiet 1 does not make the unit quiet (issue #491)."""
     if not on:
         # Start from Quiet on, so turning it off is a real change.
         unit.values[GreeProp.FEAT_QUIET_MODE.value] = 2
@@ -1595,6 +1595,37 @@ async def test_a_sub_unit_gets_no_quiet_fallback(
         await bound_sub_unit.push_device_status()
 
     assert [command[quiet] for command in command_values(unit)] == [2]
+
+
+async def test_no_quiet_fallback_while_energy_saving_is_on(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """The unit ignores Quiet in Energy Saving, so the read cannot confirm 1.
+
+    The try runs once per start, so it must not be spent here: a later Quiet
+    outside Energy Saving still gets the fallback.
+    """
+    quiet = GreeProp.FEAT_QUIET_MODE.value
+    unit.silent_cmd_values = {quiet: {2}}
+    unit.values[GreeProp.FEAT_ENERGY_SAVING.value] = 1
+    await bound.fetch_device_status()
+    unit.reset_record()
+
+    bound.set_feature_quiet(True)
+    with pytest.raises(GreeConnectionError):
+        await bound.push_device_status()
+
+    assert [command[quiet] for command in command_values(unit)] == [2]
+
+    unit.values[GreeProp.FEAT_ENERGY_SAVING.value] = 0
+    await bound.fetch_device_status()
+    unit.reset_record()
+
+    bound.set_feature_quiet(True)
+    await bound.push_device_status()
+
+    assert [command[quiet] for command in command_values(unit)] == [2, 1]
+    assert unit.values[quiet] == 1
 
 
 @pytest.mark.parametrize(("reported", "quiet"), [(0, False), (1, True), (2, True)])

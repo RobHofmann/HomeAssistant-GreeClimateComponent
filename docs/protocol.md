@@ -63,7 +63,7 @@ Facts about how Gree devices behave on the wire. Most of these are not visible f
 
 ## Quiet
 
-- The component writes `Quiet` 2 to turn Quiet on and 0 to turn it off, as the Gree app does. On some units 1 is another Quiet mode (issue #491). The value is `QUIET_ON` in `aiogree/api.py`.
+- The component writes `Quiet` 2 to turn Quiet on and 0 to turn it off, as the Gree app does. On some units Quiet 1 does not make the unit quiet (issue #491). The value is `QUIET_ON` in `aiogree/api.py`.
 - Some units never answer a command that holds `Quiet` 2, but answer and take `Quiet` 1 (issue 633, Wi-Fi module ME31-00/C4). Their status reads work as normal. So when a command with `Quiet` 2 gets no answer, `GreeDevice` sends the same command once more with `Quiet` 1 (`QUIET_ON_FALLBACK`). All other columns stay as they were. If that command is answered and the read after it shows Quiet on, the device uses 1 from then on and logs a warning. The value is kept in memory only, so it is learned again after a restart.
 - The fallback runs at most once per start, also when it learns nothing, because each try costs a second full set of retries. It only runs when the unit still answers a status read after the first command, so an offline unit does not trigger it. It does not run for a bad answer (`GreeProtocolError`): that is an answer, not silence. It does not run for a VRF sub-unit, because the gateway answers the read from its cache and cannot confirm Quiet 1. Cost: a command that gets no answer for another reason, once, can make a unit that takes 2 use 1 until the next start.
 - On read, any value other than 0 means Quiet is on. Units report 1 or 2. A user report suggests that on some remotes 1 is "auto quiet" and 2 is "quiet now", but this is not confirmed.

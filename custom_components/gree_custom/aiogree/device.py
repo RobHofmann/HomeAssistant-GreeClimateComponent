@@ -573,12 +573,14 @@ class GreeDevice:
         runs at most once per start: the unit must still answer a status read,
         or it is offline and not refusing Quiet. A sub-unit is left out,
         because its read comes from the gateway cache and cannot confirm
-        Quiet 1.
+        Quiet 1. So is a unit in Energy Saving or Smart Heat: it ignores Quiet,
+        so the read cannot confirm Quiet 1 and the one try would be wasted.
         """
         return (
             sent.get(GreeProp.FEAT_QUIET_MODE) == QUIET_ON
             and not self._quiet_fallback_tried
             and not self.is_sub_unit
+            and not (self.feature_energy_saving or self.feature_smart_heat)
             and self.available
         )
 
@@ -1508,8 +1510,8 @@ class GreeDevice:
         This mode is ignored until Energy Saving or Smart Heat features are disabled.
         """
 
-        # The Gree app sends 2, not 1. On some units 1 is another Quiet mode
-        # (issue #491), so do not change this back to set_bool(). A unit that
+        # The Gree app sends 2, not 1. On some units Quiet 1 does not make the
+        # unit quiet (issue #491), so do not change this back to set_bool(). A unit that
         # never answers Quiet 2 gets 1 once it took it (issue 633).
         self._state.set(GreeProp.FEAT_QUIET_MODE, self._quiet_on_value if value else 0)
 
