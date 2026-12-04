@@ -13,14 +13,18 @@ same surface as `aiomqtt.Client` for the parts the transport uses.
 every request to a `FakeGreeDevice` and sends the reply back on the response
 topic, so a bind over the cloud runs the real protocol end to end. It can also
 refuse the connection, as the Gree broker does with a stale token, and it can
-accept only some tokens, as the Gree broker does after a new login.
+accept only some tokens, as the Gree broker does after a new login. And it can
+send an extra reply before the real one, as the Gree cloud does when it sends
+a late copy of an earlier reply.
 """
 
 import asyncio
+from collections.abc import Callable
 import json
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Self, override
+from typing import TYPE_CHECKING, Any, NamedTuple, Self, override
 
+from aiogree.helpers import gree_encrypt_pack
 from aiomqtt.exceptions import MqttConnectError
 from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.reasoncodes import ReasonCode
@@ -120,6 +124,22 @@ class FakeMqttMessages:
         return await self._queue.get()
 
 
+class ExtraReply(NamedTuple):
+    """A reply the broker sends once, before the reply to a matching request."""
+
+    # Tells from the decrypted request pack whether this is the request.
+    when: Callable[[dict[str, Any]], bool]
+    # The plain reply pack. The broker encrypts it. None for a copy.
+    pack: dict[str, Any] | None
+    # True to encrypt with the generic key, as a bind reply. False for the
+    # session key, as every reply after the bind.
+    generic_key: bool
+    # For a copy: tells from a decrypted request pack whose reply to send
+    # again. The broker sends the reply to the last such request, byte for
+    # byte. None for a reply built from pack.
+    copy_of: Callable[[dict[str, Any]], bool] | None = None
+
+
 class FakeMqttBroker:
     """A broker that answers every request with a fake device.
 
@@ -138,10 +158,49 @@ class FakeMqttBroker:
         # name or password", as a token that a newer login replaced.
         self.accepted_tokens: set[str] | None = None
         self.clients: list[BrokerClient] = []
+        # Replies to send before the real reply, oldest first. See send_before
+        # and send_copy_before.
+        self.extra_replies: list[ExtraReply] = []
+        # Every reply of a device, oldest first: the controller MAC, the
+        # decrypted request pack and the reply exactly as it went on the wire.
+        # See send_copy_before.
+        self.sent_replies: list[tuple[str, dict[str, Any], str]] = []
 
     def add(self, device: FakeGreeDevice, mac_controller: str | None = None) -> None:
         """Answer the requests for one controller MAC with this device."""
         self.devices[mac_controller or device.mac] = device
+
+    def send_before(
+        self,
+        when: Callable[[dict[str, Any]], bool],
+        pack: dict[str, Any],
+        *,
+        generic_key: bool = False,
+    ) -> None:
+        """Send this reply pack before the reply to a request that `when` accepts.
+
+        The Gree cloud can send one reply two or three times, so a copy of an
+        earlier reply can arrive while the next request waits. This puts such a
+        copy on the response topic, right before the real reply. Each extra
+        reply is sent once. They are used in the order they were added: only
+        the oldest one that is left is checked against each request.
+        """
+        self.extra_replies.append(ExtraReply(when, pack, generic_key))
+
+    def send_copy_before(
+        self,
+        when: Callable[[dict[str, Any]], bool],
+        copy_of: Callable[[dict[str, Any]], bool],
+    ) -> None:
+        """Send an earlier reply again, before the reply to a request that `when` accepts.
+
+        The reply sent again is the one to the last request that `copy_of`
+        accepts, byte for byte, as the Gree cloud sends a copy. A reply that
+        send_before builds from a dict is encrypted again and need not be the
+        same string. It shares the queue of send_before, so the same order
+        rules hold. Nothing is sent when no earlier request matches.
+        """
+        self.extra_replies.append(ExtraReply(when, None, False, copy_of))
 
     def client(self, **kwargs: Any) -> BrokerClient:
         """Build a client, the way `aiomqtt.Client(...)` does."""
@@ -185,6 +244,43 @@ class BrokerClient(FakeMqttClient):
         envelope = json.loads(payload)
         device.requests.append(envelope)
 
+        known = len(device.packs)
         reply = device.handle(envelope)
+
+        # The device records the pack it could decrypt, so a new one is the
+        # pack of this request.
+        request_pack = device.packs[-1] if len(device.packs) > known else None
+        if request_pack is not None:
+            self._send_extra_reply(mac, device, request_pack)
+
         if reply is not None:
-            self.deliver(f"response/{mac}", json.dumps(reply))
+            raw_reply = json.dumps(reply)
+            if request_pack is not None:
+                self.broker.sent_replies.append((mac, request_pack, raw_reply))
+            self.deliver(f"response/{mac}", raw_reply)
+
+    def _send_extra_reply(
+        self, mac: str, device: FakeGreeDevice, request_pack: dict[str, Any]
+    ) -> None:
+        """Send the oldest extra reply that is left, if it is for this request."""
+        extras = self.broker.extra_replies
+        if not extras or not extras[0].when(request_pack):
+            return
+
+        extra = extras.pop(0)
+        if extra.copy_of is not None:
+            self._send_copy(mac, extra.copy_of)
+            return
+
+        cipher = (
+            device.generic_cipher() if extra.generic_key else device.session_cipher()
+        )
+        envelope = gree_encrypt_pack({"t": "pack", "pack": extra.pack}, cipher)
+        self.deliver(f"response/{mac}", json.dumps(envelope))
+
+    def _send_copy(self, mac: str, copy_of: Callable[[dict[str, Any]], bool]) -> None:
+        """Send the reply to the last request of this MAC that copy_of accepts."""
+        for sent_mac, request_pack, raw_reply in reversed(self.broker.sent_replies):
+            if sent_mac == mac and copy_of(request_pack):
+                self.deliver(f"response/{mac}", raw_reply)
+                return

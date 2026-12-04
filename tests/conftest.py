@@ -8,6 +8,7 @@ import random
 import socket
 from typing import Any, override
 
+from aiogree import transport_mqtt
 from aiogree.api import (
     GreeDiscoveredDevice,
     gree_discover_device_local,
@@ -28,6 +29,10 @@ LOGGER_ROOT = "aiogree"
 
 # Discovery has no port argument, so it always uses the protocol default.
 DISCOVERY_PORT = DEFAULT_DEVICE_PORT
+
+# The wait for a possible reply copy over MQTT in the tests, in seconds. See
+# fast_mqtt_settle.
+FAST_SETTLE_DELAY = 0.05
 
 DiscoverOne = Callable[..., Awaitable[list[GreeDiscoveredDevice]]]
 DiscoverAll = Callable[..., Awaitable[list[GreeDiscoveredDevice]]]
@@ -93,6 +98,21 @@ def loopback_sockets() -> None:
     # so the real class has to be back first.
     pytest_socket.enable_socket()
     pytest_socket.socket_allow_hosts(["127.0.0.0/8"])
+
+
+@pytest.fixture(autouse=True)
+def fast_mqtt_settle(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the wait for a possible reply copy over MQTT short.
+
+    The fake device sends the same reply to the same request, so a bind over
+    the fake broker holds a reply a few times, as a real bind does. The real
+    wait is longer than the 0.5 s timeout that some tests use. A test that
+    checks the wait itself sets its own value. raising=False keeps this
+    fixture harmless on a source without the settle window.
+    """
+    monkeypatch.setattr(
+        transport_mqtt, "_SETTLE_DELAY", FAST_SETTLE_DELAY, raising=False
+    )
 
 
 @pytest.fixture(autouse=True)

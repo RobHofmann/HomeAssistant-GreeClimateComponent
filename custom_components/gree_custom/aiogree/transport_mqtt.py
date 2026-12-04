@@ -4,11 +4,12 @@ import asyncio
 from collections import defaultdict
 from collections.abc import Callable
 import contextlib
+from dataclasses import dataclass
 import json
 import logging
 import random
 import ssl
-from typing import NamedTuple, override
+from typing import override
 
 import aiomqtt
 
@@ -33,7 +34,21 @@ MQTT_SERVERS = {
 }
 
 
-class _PendingRequest(NamedTuple):
+# The cloud sends one reply two or three times, 10 to 100 ms apart, so a copy
+# of an earlier reply can answer a later request, also two requests later. A
+# response whose encrypted pack is the same as a response taken from that
+# controller less than this many seconds ago may be such a copy.
+_COPY_WINDOW = 2.0
+# How long a request waits for another response after it got a possible copy.
+# The copies come 7 to 100 ms after the next request and the real reply 140 to
+# 400 ms after it, so the real reply comes well within this time. When no
+# other response comes, the request takes the held one. See docs/protocol.md,
+# section Cloud.
+_SETTLE_DELAY = 0.8
+
+
+@dataclass(slots=True)
+class _PendingRequest:
     """A request that waits for its response."""
 
     future: asyncio.Future[str]
@@ -41,6 +56,17 @@ class _PendingRequest(NamedTuple):
     topics: set[tuple[str, ...]]
     # The check of the response content, None to take any response.
     is_reply: Callable[[str], bool] | None
+    # A response that may be a copy of the previous reply. The request takes
+    # it when no other response comes within _SETTLE_DELAY.
+    held: str | None = None
+    # The timer that takes the held response.
+    settle_timer: asyncio.TimerHandle | None = None
+
+    def cancel_settle_timer(self) -> None:
+        """Stop the timer of the held response, if there is one."""
+        if self.settle_timer is not None:
+            self.settle_timer.cancel()
+            self.settle_timer = None
 
 
 class GreeMqttTransport(GreeBaseTransport):
@@ -50,6 +76,9 @@ class GreeMqttTransport(GreeBaseTransport):
     # The bind goes to the Gree relay server, which uses V1 for every unit.
     # Another version only costs a timeout, see docs/protocol.md.
     bind_fallback = False
+    # The cloud sends one reply two or three times, so a late copy can answer
+    # a later request. See docs/protocol.md, section Cloud.
+    repeats_replies = True
 
     def __init__(
         self,
@@ -86,6 +115,11 @@ class GreeMqttTransport(GreeBaseTransport):
         # not tell their responses apart.
         self._request_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._pending: dict[str, _PendingRequest] = {}
+        # Per controller MAC, in lowercase: the encrypted packs of the
+        # responses that completed a request less than _COPY_WINDOW ago, each
+        # with the loop time it came. A response with one of these packs may
+        # be a copy of it.
+        self._recent_replies: dict[str, dict[str, float]] = {}
 
     @override
     def __str__(self) -> str:
@@ -147,7 +181,11 @@ class GreeMqttTransport(GreeBaseTransport):
             self._receive_task.remove_done_callback(self._receive_task_done)
             self._receive_task = None
 
+        # No timer may take a held response after this.
+        for pending in self._pending.values():
+            pending.cancel_settle_timer()
         self._pending.clear()
+        self._recent_replies.clear()
 
         self._connected = False
         _LOGGER.debug("Disconnected from MQTT broker")
@@ -211,7 +249,14 @@ class GreeMqttTransport(GreeBaseTransport):
         the request, and a response that is_reply rejects is skipped as a copy
         of an earlier reply. Requests to different controllers run in parallel.
         Requests to one controller, also to its sub-units, wait for each other.
-        See docs/protocol.md, section Cloud.
+
+        The cloud sends one reply two or three times. A response with the same
+        encrypted pack as a response this controller sent less than
+        _COPY_WINDOW seconds ago may be a late copy of it. The request
+        then holds it and waits _SETTLE_DELAY seconds for another response.
+        Another response that passes the checks wins. If none comes, the
+        request takes the held one, because the device may really have sent
+        the same reply again. See docs/protocol.md, section Cloud.
         """
 
         if not self._connected or not self._client:
@@ -238,6 +283,9 @@ class GreeMqttTransport(GreeBaseTransport):
                 )
 
             finally:
+                # After a timeout, a cancel or an error, no timer may take a
+                # held response later.
+                pending.cancel_settle_timer()
                 # disconnect() may have cleared it, so remove only our own.
                 if self._pending.get(controller) is pending:
                     del self._pending[controller]
@@ -258,6 +306,21 @@ class GreeMqttTransport(GreeBaseTransport):
             )
             return
 
+        # Checked first, because it needs no decrypt. A copy is only held when
+        # the reply check below would take it too.
+        pack = _reply_pack(payload)
+        is_suspect = self._is_recent_reply(controller, pack)
+        if (
+            is_suspect
+            and pending.held is not None
+            and _reply_pack(pending.held) == pack
+        ):
+            _LOGGER.debug(
+                "Ignoring MQTT response on %s: the same reply as before, again",
+                topic,
+            )
+            return
+
         if pending.is_reply is not None:
             try:
                 is_reply = pending.is_reply(payload)
@@ -272,7 +335,88 @@ class GreeMqttTransport(GreeBaseTransport):
                 )
                 return
 
+        if is_suspect:
+            self._hold(controller, pending, topic, payload)
+            return
+
+        self._accept(controller, pending, payload)
+
+    def _is_recent_reply(self, controller: str, pack: str | None) -> bool:
+        """Tell if the controller sent a response with this pack within the window."""
+        if pack is None:
+            return False
+
+        return pack in self._prune_recent_replies(controller)
+
+    def _prune_recent_replies(self, controller: str) -> dict[str, float]:
+        """Drop the packs of the controller that are older than the window.
+
+        Returns what is left, as the dict the transport keeps, so a caller can
+        add to it.
+        """
+        now = asyncio.get_running_loop().time()
+        recent = self._recent_replies.setdefault(controller, {})
+        for pack, accepted_at in list(recent.items()):
+            if now - accepted_at >= _COPY_WINDOW:
+                del recent[pack]
+        return recent
+
+    def _hold(
+        self, controller: str, pending: _PendingRequest, topic: str, payload: str
+    ) -> None:
+        """Hold a possible copy, and take it when no other response comes.
+
+        A later possible copy with another pack replaces the held one, and the
+        timer keeps running. Copies come first and the real reply comes last,
+        so the last one is the best guess. That happens when the real reply is
+        the same as another recent reply, such as the second status read at
+        bind after a copy of an older reply.
+        """
+        if pending.held is not None:
+            _LOGGER.debug(
+                "Holding MQTT response on %s instead of the held one: another "
+                "recent reply, and the later one is more likely the real reply",
+                topic,
+            )
+            pending.held = payload
+            return
+
+        _LOGGER.debug(
+            "Holding MQTT response on %s: the same reply as before, so it may be "
+            "a copy. Waiting %.1f s for another reply",
+            topic,
+            _SETTLE_DELAY,
+        )
+        pending.held = payload
+        pending.settle_timer = asyncio.get_running_loop().call_later(
+            _SETTLE_DELAY, self._take_held, controller, pending, topic
+        )
+
+    def _take_held(self, controller: str, pending: _PendingRequest, topic: str) -> None:
+        """Take the held response, because no other response came."""
+        pending.settle_timer = None
+        if pending.future.done() or pending.held is None:
+            return
+
+        _LOGGER.debug(
+            "Using the held MQTT response on %s: the same reply as before is "
+            "used, because no other reply came",
+            topic,
+        )
+        self._accept(controller, pending, pending.held)
+
+    def _accept(self, controller: str, pending: _PendingRequest, payload: str) -> None:
+        """Complete the request with this response, and remember its pack."""
+        pending.cancel_settle_timer()
+        if pending.future.done():
+            return
+
         pending.future.set_result(payload)
+
+        pack = _reply_pack(payload)
+        if pack is not None:
+            recent = self._prune_recent_replies(controller)
+            recent[pack] = asyncio.get_running_loop().time()
 
     def _receive_task_done(self, task: asyncio.Task[None]) -> None:
         """Handle receive task completion."""
@@ -325,6 +469,21 @@ class GreeMqttTransport(GreeBaseTransport):
     def cid(self) -> str:
         """MQTT client identifier used in request envelopes."""
         return self._cid
+
+
+def _reply_pack(payload: str) -> str | None:
+    """Return the encrypted pack of a response, or None if it has none.
+
+    Only the pack is compared. A copy has the same pack, because the same
+    plain text gives the same AES-ECB cipher text, but the fields around it
+    may differ.
+    """
+    try:
+        pack = json.loads(payload).get("pack")
+    except Exception:  # noqa: BLE001
+        return None
+
+    return pack if isinstance(pack, str) and pack else None
 
 
 def _topic_segments(topic: str) -> tuple[str, ...]:

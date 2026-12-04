@@ -51,7 +51,7 @@ import pytest
 from .conftest import RecordingHandler
 from .fakes.cloud import FakeGreeCloud
 from .fakes.device import DEFAULT_MAC, DEFAULT_SESSION_KEY, FakeGreeDevice
-from .fakes.mqtt import FakeMqttClient
+from .fakes.mqtt import FakeMqttBroker, FakeMqttClient
 
 # A unit that reports something for every property, so nothing is pruned by
 # accident. The values are plausible ones from a real poll.
@@ -859,6 +859,212 @@ async def test_diagnostics_redact_the_key(bound: GreeDevice) -> None:
     assert DEFAULT_SESSION_KEY not in str(data)
     assert data["info"]["mac"] == DEFAULT_MAC
     assert data["state"]
+
+
+#
+# The status read at bind over the cloud
+#
+# The Gree cloud can send one reply two or three times, so a late copy of an
+# earlier reply can answer the status read at bind (issue 649). Over MQTT the
+# bind reads the status twice and keeps what either read answered.
+#
+
+
+@pytest.fixture
+def broker(monkeypatch: pytest.MonkeyPatch) -> FakeMqttBroker:
+    """Put a fake Gree broker in place of `aiomqtt.Client`."""
+    fake = FakeMqttBroker()
+    monkeypatch.setattr(transport_mqtt.aiomqtt, "Client", fake.client)
+    return fake
+
+
+async def bind_over_mqtt(
+    broker: FakeMqttBroker, unit: FakeGreeDevice, device: GreeDevice | None = None
+) -> tuple[GreeDevice, GreeMqttTransport]:
+    """Bind a device to the fake unit over the cloud."""
+    broker.add(unit)
+    mqtt = GreeMqttTransport(user_id="1", token="t", region=GreeRegion.EU, timeout=0.5)
+    if device is None:
+        device = GreeDevice(name="Study", mac_addr=unit.mac)
+    try:
+        await device.bind_with_transport(
+            mqtt_controller_mac=unit.mac, mqtt_transport=mqtt
+        )
+    except BaseException:
+        await mqtt.disconnect()
+        raise
+    return device, mqtt
+
+
+def is_full_status_read(pack: dict[str, Any]) -> bool:
+    """Tell the full status read from the column probe and the info read.
+
+    The probe asks Pow and throw-away names, and the info read asks the info
+    columns. Only the full read asks Mod.
+    """
+    return pack.get("t") == "status" and GreeProp.OP_MODE.value in pack["cols"]
+
+
+def full_status_reads(unit: FakeGreeDevice) -> int:
+    """Count the full status reads the unit got."""
+    return sum(1 for pack in unit.packs if is_full_status_read(pack))
+
+
+async def test_a_bind_over_udp_reads_the_status_once(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """A LAN reply cannot be a late copy, so one read is enough."""
+    assert full_status_reads(unit) == 1
+
+
+async def test_a_bind_over_mqtt_reads_the_status_twice(
+    unit: FakeGreeDevice, broker: FakeMqttBroker
+) -> None:
+    """Over the cloud the second read covers a first read that got a copy."""
+    device, mqtt = await bind_over_mqtt(broker, unit)
+
+    try:
+        assert full_status_reads(unit) == 2
+        assert device.supports_property(GreeProp.OP_MODE)
+    finally:
+        await mqtt.disconnect()
+
+
+async def test_a_late_copy_at_bind_does_not_drop_the_props(
+    unit: FakeGreeDevice, broker: FakeMqttBroker
+) -> None:
+    """Issue 649: a copy of a probe reply answered the status read at bind.
+
+    The copy names only Pow, which the read asked too, so the reply check
+    takes it. The real reply comes after it and finds no request waiting.
+    With one read, every prop but Pow was dropped at bind.
+    """
+    broker.send_before(
+        is_full_status_read,
+        {"t": "dat", "mac": unit.mac, "r": 200, "cols": ["Pow"], "dat": [0]},
+    )
+    device, mqtt = await bind_over_mqtt(broker, unit)
+
+    try:
+        assert not broker.extra_replies
+        assert device.supports_property(GreeProp.OP_MODE)
+        assert device.supports_property(GreeProp.TARGET_TEMPERATURE_1)
+        assert device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_1)
+        assert device.operation_mode == OperationMode.cool
+        assert device.power_mode is True
+    finally:
+        await mqtt.disconnect()
+
+
+def is_bus_voltage_read(pack: dict[str, Any]) -> bool:
+    """Tell the busVol request of the info sweep, the last request before the status."""
+    return pack.get("t") == "status" and pack.get("cols") == [InfoProp.BUS.value]
+
+
+async def test_a_copy_of_an_empty_reply_at_bind_does_not_fail_the_bind(
+    unit: FakeGreeDevice, broker: FakeMqttBroker, gree_logs: RecordingHandler
+) -> None:
+    """Replay of a gree_custom 5.0.9 log: the bind failed on a copy of an empty reply.
+
+    One info column has no value, so the info is asked one column at a time.
+    busVol comes last, and this unit does not know it, so its reply is empty.
+    The cloud sends that reply again 7 ms after the full status read at bind.
+    An empty reply names no column, so the reply check takes it. The cloud
+    sends a reply up to three times, so here a copy reaches both status
+    reads. Without the settle window, both reads took the copy and the bind
+    failed with "returned no status values".
+
+    With it, the first read holds the copy and takes the real reply. The
+    second read holds its copy too. Its real reply is the same as the reply
+    to the first read, so it is a possible copy as well. It replaces the held
+    copy, because it came later, and the read takes it after the settle delay.
+    """
+    unit.valueless_props = {InfoProp.SERVER.value}
+    unit.unsupported_props = {InfoProp.BUS.value}
+    broker.send_copy_before(is_full_status_read, is_bus_voltage_read)
+    broker.send_copy_before(is_full_status_read, is_bus_voltage_read)
+    device, mqtt = await bind_over_mqtt(broker, unit)
+
+    try:
+        assert not broker.extra_replies
+        assert device.supports_property(GreeProp.POWER)
+        assert device.supports_property(GreeProp.OP_MODE)
+        assert device.supports_property(GreeProp.TARGET_TEMPERATURE_1)
+        assert device.operation_mode == OperationMode.cool
+        assert device.power_mode is True
+        assert device.target_temperature == 21
+    finally:
+        await mqtt.disconnect()
+
+    messages = gree_logs.messages()
+    assert any("Holding MQTT response" in line for line in messages)
+    assert any("instead of the held one" in line for line in messages)
+
+
+async def test_a_late_bind_reply_copy_does_not_fail_the_first_probe(
+    unit: FakeGreeDevice, broker: FakeMqttBroker
+) -> None:
+    """Issue 649: the bind reply came twice, and the copy failed the first probe.
+
+    The copy is encrypted with the generic key, as every bind reply. A failed
+    first probe starts a search that sends more probes, each with X00.
+    """
+    broker.send_before(
+        lambda pack: pack.get("t") == "status" and "X00" in pack["cols"],
+        {"t": "bindok", "mac": unit.mac, "key": unit.session_key},
+        generic_key=True,
+    )
+    device, mqtt = await bind_over_mqtt(broker, unit)
+
+    try:
+        assert not broker.extra_replies
+        probes = [
+            pack
+            for pack in unit.packs
+            if pack.get("t") == "status" and "X00" in pack["cols"]
+        ]
+        assert len(probes) == 1
+        assert device.supports_property(GreeProp.OP_MODE)
+    finally:
+        await mqtt.disconnect()
+
+
+@pytest.mark.parametrize("error", [GreeConnectionError, GreeProtocolError])
+async def test_a_failed_second_read_keeps_the_first_read(
+    unit: FakeGreeDevice,
+    broker: FakeMqttBroker,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+    error: type[Exception],
+) -> None:
+    """The second read only adds, so its failure does not fail the bind."""
+    device = GreeDevice(name="Study", mac_addr=unit.mac)
+    api = device.api_client
+    real_query_props = api.query_props
+    full_reads = 0
+
+    async def query_props(props: list[str], *args: Any, **kwargs: Any) -> Any:
+        nonlocal full_reads
+        if GreeProp.OP_MODE.value in props:
+            full_reads += 1
+            if full_reads == 2:
+                raise error("no answer")
+        return await real_query_props(props, *args, **kwargs)
+
+    monkeypatch.setattr(api, "query_props", query_props)
+    device, mqtt = await bind_over_mqtt(broker, unit, device)
+
+    try:
+        assert full_reads == 2
+        assert device.is_bound
+        assert device.supports_property(GreeProp.OP_MODE)
+        assert device.supports_property(GreeProp.TARGET_TEMPERATURE_1)
+    finally:
+        await mqtt.disconnect()
+
+    assert any("Second status read failed" in line for line in gree_logs.messages())
+    # A tolerated failure is no error: no ERROR line from fetch_device_status.
+    assert not any("Failed fetching" in line for line in gree_logs.messages())
 
 
 #
