@@ -2113,12 +2113,52 @@ async def test_energy_total_reads_elcall_in_tenths_of_kwh(
     unit: FakeGreeDevice, raw_value: int, expected_kwh: float | None
 ) -> None:
     """ElcAll reports cumulative energy in tenths of a kWh, including 0."""
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 1
     unit.values[GreeProp.SENSOR_ENERGY_TOTAL.value] = raw_value
     device, transport = await bind(unit)
 
     try:
         assert device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
         assert device.energy_total_kwh == expected_kwh
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_zero_elcall_without_elcen_is_dropped(unit: FakeGreeDevice) -> None:
+    """A unit without a meter can answer 0 for ElcAll: only ElcEn=1 makes 0 count."""
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 0
+    unit.values[GreeProp.SENSOR_ENERGY_TOTAL.value] = 0
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.supports_property(GreeProp.SENSOR_ENERGY_ENABLED)
+        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.energy_total_kwh is None
+
+        unit.reset_record()
+        await device.fetch_device_status()
+
+        polled = status_columns(unit)
+        assert GreeProp.SENSOR_ENERGY_TOTAL.value not in polled
+        assert GreeProp.SENSOR_ENERGY_ENABLED.value not in polled
+
+        # ElcAll is not accepted from a push either.
+        device._process_new_state({GreeProp.SENSOR_ENERGY_TOTAL.value: "0"})  # noqa: SLF001
+        assert device.energy_total_kwh is None
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_counting_elcall_without_elcen_is_kept(unit: FakeGreeDevice) -> None:
+    """An ElcAll above 0 is a real counter, whatever ElcEn says."""
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 0
+    unit.values[GreeProp.SENSOR_ENERGY_TOTAL.value] = 2908
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.supports_property(GreeProp.SENSOR_ENERGY_ENABLED)
+        assert device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.energy_total_kwh == 290.8
     finally:
         await transport.disconnect()
 

@@ -66,8 +66,8 @@ Facts about how Gree devices behave on the wire. Most of these are not visible f
 - Newer Gree units report cumulative energy consumption in the `ElcAll` column (`SENSOR_ENERGY_TOTAL`), as an integer in tenths of a kWh (for example, `2908` means `290.8` kWh).
 - Units also report an energy-metering flag in `ElcEn` (`SENSOR_ENERGY_ENABLED`): `1` when energy metering is enabled, `0` or omitted when the unit has no energy meter.
 - Some cloud-only firmwares (seen on firmware 2.07, protocol V3.2.M) answer `ElcEn=1` in status polls, leave `ElcAll` out of `t: status` poll replies, and send `ElcAll` only in periodic unsolicited MQTT `status/` pushes. When `ElcEn=1` and `ElcAll` is absent at bind, `_remove_unsupported_props()` stops polling `ElcAll` but keeps accepting `ElcAll` from pushed status updates (`DeviceState.accept_pushed`), and Home Assistant creates the Energy sensor immediately (starting as unknown until the first push arrives).
-- Units without an energy meter answer `ElcEn=0` (or omit it) and leave `ElcAll` out (confirmed on a local Toyotomi/Gree unit with firmware 1.23, protocol V2.0.0, which answered `ElcEn=0`, `ElcAllKwhH=0`, and `ElcAllKwhL=0` while omitting `ElcAll`). Both columns are dropped on bind and no Energy sensor is created.
-- A value of `0` for `ElcAll` is kept, because a newly installed unit starts at `0.0` kWh. Negative values are ignored (`None`).
+- Units without an energy meter answer `ElcEn=0` (or omit it) and leave `ElcAll` out (confirmed on a local Toyotomi/Gree unit with firmware 1.23, protocol V2.0.0, which answered `ElcEn=0`, `ElcAllKwhH=0`, and `ElcAllKwhL=0` while omitting `ElcAll`). Both columns are dropped on bind and no Energy sensor is created. The same goes for a unit that answers `ElcEn=0` and `ElcAll=0`.
+- A value of `0` for `ElcAll` is kept only together with `ElcEn=1`, because a newly installed unit with a meter starts at `0.0` kWh. Without `ElcEn=1` an `ElcAll` of `0` is dropped on bind: a unit without a meter can answer `0` for a column it does not have. An `ElcAll` above `0` is kept whatever `ElcEn` says. Negative values are ignored (`None`).
 
 ## Quiet
 

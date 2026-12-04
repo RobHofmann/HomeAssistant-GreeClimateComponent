@@ -216,9 +216,15 @@ class GreeSensor(GreeEntity, RestoreSensor):  # pyright: ignore[reportIncompatib
     def native_value(self) -> StateType | date | datetime | Decimal:
         """Return the state of the sensor."""
         value = self.entity_description.value_func(self.device)
-        if value is not None:
+        if not self.restore_state:
             return value
-        return self._attr_native_value if self.restore_state else None
+
+        # Keep the last value the device reported, so a reading that goes
+        # missing falls back to it and not to the older restored value: a
+        # total_increasing sensor must not go down.
+        if value is not None:
+            self._attr_native_value = value
+        return self._attr_native_value
 
     @override
     async def async_added_to_hass(self) -> None:

@@ -563,16 +563,21 @@ class GreeDevice:
         # (issue 615). So the user turns the frequency on as a feature, and
         # compressor_running only trusts a 0 after a value above 0.
         #
-        # Cumulative energy (ElcAll) is kept at 0 because a new unit starts at 0.
+        # Cumulative energy. ElcEn is kept only when it is not 0: it says that
+        # the unit has an energy meter. With it, ElcAll is kept at 0 too,
+        # because a new unit starts at 0. Without it, an ElcAll of 0 is
+        # dropped: a unit without a meter can answer 0 for the column, like
+        # the telemetry above.
         # Some units answer ElcEn=1 in status polls while sending ElcAll only in
         # unsolicited MQTT status pushes (seen on firmware 2.07, protocol 3.2.M).
-        # Keep ElcEn only when non-zero, and keep accepting pushed ElcAll when
-        # ElcEn=1 even if the initial status poll omitted ElcAll.
+        # So with ElcEn=1 a pushed ElcAll is accepted even when the status
+        # poll of the bind left ElcAll out.
         self._state.invalidate_missing_property_group([GreeProp.SENSOR_ENERGY_ENABLED])
-        if (
-            GreeProp.SENSOR_ENERGY_TOTAL not in self._state.raw
-            and GreeProp.SENSOR_ENERGY_ENABLED in self._state.raw
-        ):
+        if not self._state.detects(GreeProp.SENSOR_ENERGY_ENABLED):
+            self._state.invalidate_missing_property_group(
+                [GreeProp.SENSOR_ENERGY_TOTAL]
+            )
+        elif not self._state.detects(GreeProp.SENSOR_ENERGY_TOTAL):
             self._state.accept_pushed(GreeProp.SENSOR_ENERGY_TOTAL)
 
         # The ducted unit of a zone controller answers StTem and StFahFlg too,
