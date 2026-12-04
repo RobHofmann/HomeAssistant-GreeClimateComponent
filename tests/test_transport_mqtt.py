@@ -506,6 +506,248 @@ async def test_a_bind_reply_copy_does_not_answer_the_first_status_request(
     assert any("a copy of an earlier reply" in line for line in gree_logs.messages())
 
 
+#
+# The settle window
+#
+# A copy of a reply has the same encrypted pack as the reply itself. When a
+# response has the same pack as a response of the controller within the copy
+# window, the request holds it and waits the settle delay for another
+# response.
+#
+
+# A status reply with no columns, as for a column the unit does not know.
+EMPTY_REPLY = encrypted_reply(
+    {"t": "dat", "mac": MAC, "r": 200, "cols": [], "dat": []}, SESSION_CIPHER
+)
+FULL_PACK = {"t": "dat", "mac": MAC, "r": 200, "cols": ["Pow", "Mod"], "dat": [1, 1]}
+FULL_REPLY = encrypted_reply(FULL_PACK, SESSION_CIPHER)
+
+
+def request_status(
+    transport: GreeMqttTransport, timeout: float | None = None
+) -> asyncio.Future[dict[str, Any]]:
+    """Start a status request for Pow and Mod, with the real reply check."""
+    payload = {
+        "cid": "app",
+        "t": "pack",
+        "pack": {"t": "status", "mac": MAC, "cols": ["Pow", "Mod"]},
+    }
+    return asyncio.ensure_future(
+        transport.request_json(
+            MAC, payload, SESSION_CIPHER, timeout=timeout, mac_device=MAC
+        )
+    )
+
+
+async def answer_one_request(transport: GreeMqttTransport, raw_reply: str) -> None:
+    """Send one status request and answer it, so the transport remembers the reply."""
+    task = request_status(transport)
+    await settle()
+    broker().deliver(f"response/{MAC}", raw_reply)
+    await task
+
+
+@pytest.fixture
+async def loop_errors() -> AsyncIterator[list[dict[str, Any]]]:
+    """Record what the event loop reports, such as an error in a timer callback."""
+    loop = asyncio.get_running_loop()
+    errors: list[dict[str, Any]] = []
+    old_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, context: errors.append(context))
+    try:
+        yield errors
+    finally:
+        loop.set_exception_handler(old_handler)
+
+
+async def test_an_empty_copy_waits_for_the_real_reply(
+    transport: GreeMqttTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+) -> None:
+    """gree_custom 5.0.9 log: the copy of an empty reply answered the next read.
+
+    An empty reply names no column, so the reply check takes it for any
+    status request. Its pack is the same as the last reply, so it is held,
+    and the real reply that comes after it wins.
+    """
+    monkeypatch.setattr(transport_mqtt, "_SETTLE_DELAY", 0.3)
+    await add(transport)
+    await answer_one_request(transport, EMPTY_REPLY)
+
+    task = request_status(transport)
+    await settle()
+    broker().deliver(f"response/{MAC}", EMPTY_REPLY)
+    await settle()
+
+    assert not task.done()
+
+    broker().deliver(f"response/{MAC}", FULL_REPLY)
+
+    assert (await task)["pack"] == FULL_PACK
+    assert any("Holding MQTT response" in line for line in gree_logs.messages())
+
+
+async def test_a_copy_from_two_requests_back_waits_for_the_real_reply(
+    transport: GreeMqttTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+) -> None:
+    """gree_custom 5.0.9 log: a copy came back 1.56 s later, two requests on.
+
+    Every reply taken within the copy window is remembered, not only the
+    last one. So a copy of an older reply is held too.
+    """
+    monkeypatch.setattr(transport_mqtt, "_SETTLE_DELAY", 0.3)
+    await add(transport)
+    await answer_one_request(transport, EMPTY_REPLY)
+    other_reply = encrypted_reply(
+        {"t": "dat", "mac": MAC, "r": 200, "cols": ["Pow"], "dat": [0]},
+        SESSION_CIPHER,
+    )
+    await answer_one_request(transport, other_reply)
+
+    task = request_status(transport)
+    await settle()
+    broker().deliver(f"response/{MAC}", EMPTY_REPLY)
+    await settle()
+
+    assert not task.done()
+
+    broker().deliver(f"response/{MAC}", FULL_REPLY)
+
+    assert (await task)["pack"] == FULL_PACK
+    assert any("Holding MQTT response" in line for line in gree_logs.messages())
+
+
+async def test_the_same_reply_is_taken_after_the_settle_delay(
+    transport: GreeMqttTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+) -> None:
+    """A unit whose state did not change sends the same reply again.
+
+    The request holds it and takes it when no other reply comes. A later
+    copy of it is ignored, and does not start a second wait.
+    """
+    settle_delay = 0.2
+    monkeypatch.setattr(transport_mqtt, "_SETTLE_DELAY", settle_delay)
+    await add(transport)
+    await answer_one_request(transport, FULL_REPLY)
+    loop = asyncio.get_running_loop()
+
+    task = request_status(transport)
+    await settle()
+    start = loop.time()
+    broker().deliver(f"response/{MAC}", FULL_REPLY)
+    broker().deliver(f"response/{MAC}", FULL_REPLY)
+
+    assert (await task)["pack"] == FULL_PACK
+    # The loop may run a timer up to its clock resolution early.
+    assert loop.time() - start >= settle_delay - 0.01
+    messages = gree_logs.messages()
+    assert any("the same reply as before, again" in line for line in messages)
+    assert any("because no other reply came" in line for line in messages)
+
+
+async def test_the_same_reply_after_the_copy_window_is_taken_at_once(
+    transport: GreeMqttTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+) -> None:
+    """A poll a minute later may get the same reply, and must not wait.
+
+    The settle delay is longer than the request timeout here, so a reply that
+    was held by mistake would end in a timeout.
+    """
+    monkeypatch.setattr(transport_mqtt, "_COPY_WINDOW", 0.1)
+    monkeypatch.setattr(transport_mqtt, "_SETTLE_DELAY", 5.0)
+    await add(transport)
+    await answer_one_request(transport, FULL_REPLY)
+    await asyncio.sleep(0.15)
+
+    task = request_status(transport)
+    await settle()
+    broker().deliver(f"response/{MAC}", FULL_REPLY)
+
+    assert (await task)["pack"] == FULL_PACK
+    assert not any("Holding MQTT response" in line for line in gree_logs.messages())
+
+
+async def hold_a_reply(
+    transport: GreeMqttTransport, timeout: float | None = None
+) -> tuple[asyncio.Future[dict[str, Any]], asyncio.TimerHandle]:
+    """Start a request that holds the same reply as before, and return its timer."""
+    await add(transport)
+    await answer_one_request(transport, FULL_REPLY)
+
+    task = request_status(transport, timeout)
+    await settle()
+    broker().deliver(f"response/{MAC}", FULL_REPLY)
+    await settle()
+
+    pending = transport._pending[MAC]  # noqa: SLF001
+    assert pending.held == FULL_REPLY
+    assert pending.settle_timer is not None
+    return task, pending.settle_timer
+
+
+@pytest.mark.parametrize("end", ["timeout", "cancel"])
+async def test_a_request_that_ends_while_holding_takes_nothing_later(
+    transport: GreeMqttTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+    loop_errors: list[dict[str, Any]],
+    end: str,
+) -> None:
+    """The timer of the held reply stops with the request.
+
+    Otherwise it would complete a future that is already done, and the loop
+    would report an InvalidStateError.
+    """
+    monkeypatch.setattr(transport_mqtt, "_SETTLE_DELAY", 0.5)
+    task, timer = await hold_a_reply(transport, timeout=0.25)
+
+    if end == "timeout":
+        with pytest.raises(TimeoutError):
+            await task
+    else:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert timer.cancelled()
+    assert MAC not in transport._pending  # noqa: SLF001
+
+    # Past the end of the settle delay.
+    await asyncio.sleep(0.5)
+
+    assert not loop_errors
+    assert not any("no other reply came" in line for line in gree_logs.messages())
+
+
+async def test_a_disconnect_while_holding_stops_the_timer(
+    transport: GreeMqttTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+    loop_errors: list[dict[str, Any]],
+) -> None:
+    """A disconnect drops the held reply and forgets the recent replies."""
+    monkeypatch.setattr(transport_mqtt, "_SETTLE_DELAY", 0.3)
+    task, timer = await hold_a_reply(transport)
+
+    await transport.disconnect()
+
+    assert timer.cancelled()
+    assert not transport._recent_replies  # noqa: SLF001
+    # Nothing completes the request after a disconnect, as before.
+    with pytest.raises(TimeoutError):
+        await task
+
+    assert not loop_errors
+    assert not any("no other reply came" in line for line in gree_logs.messages())
+
+
 STATUS_PACK = {"t": "status", "mac": MAC, "cols": ["Pow", "Mod"]}
 CMD_PACK = {"t": "cmd", "sub": MAC, "opt": ["Pow", "Mod"], "p": [1, 2]}
 

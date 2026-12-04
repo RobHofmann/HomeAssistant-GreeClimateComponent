@@ -956,6 +956,51 @@ async def test_a_late_copy_at_bind_does_not_drop_the_props(
         await mqtt.disconnect()
 
 
+def is_bus_voltage_read(pack: dict[str, Any]) -> bool:
+    """Tell the busVol request of the info sweep, the last request before the status."""
+    return pack.get("t") == "status" and pack.get("cols") == [InfoProp.BUS.value]
+
+
+async def test_a_copy_of_an_empty_reply_at_bind_does_not_fail_the_bind(
+    unit: FakeGreeDevice, broker: FakeMqttBroker, gree_logs: RecordingHandler
+) -> None:
+    """Replay of a gree_custom 5.0.9 log: the bind failed on a copy of an empty reply.
+
+    One info column has no value, so the info is asked one column at a time.
+    busVol comes last, and this unit does not know it, so its reply is empty.
+    The cloud sends that reply again 7 ms after the full status read at bind.
+    An empty reply names no column, so the reply check takes it. The cloud
+    sends a reply up to three times, so here a copy reaches both status
+    reads. Without the settle window, both reads took the copy and the bind
+    failed with "returned no status values".
+
+    With it, the first read holds the copy and takes the real reply. The
+    second read holds its copy too. Its real reply is the same as the reply
+    to the first read, so it is a possible copy as well. It replaces the held
+    copy, because it came later, and the read takes it after the settle delay.
+    """
+    unit.valueless_props = {InfoProp.SERVER.value}
+    unit.unsupported_props = {InfoProp.BUS.value}
+    broker.send_copy_before(is_full_status_read, is_bus_voltage_read)
+    broker.send_copy_before(is_full_status_read, is_bus_voltage_read)
+    device, mqtt = await bind_over_mqtt(broker, unit)
+
+    try:
+        assert not broker.extra_replies
+        assert device.supports_property(GreeProp.POWER)
+        assert device.supports_property(GreeProp.OP_MODE)
+        assert device.supports_property(GreeProp.TARGET_TEMPERATURE_1)
+        assert device.operation_mode == OperationMode.cool
+        assert device.power_mode is True
+        assert device.target_temperature == 21
+    finally:
+        await mqtt.disconnect()
+
+    messages = gree_logs.messages()
+    assert any("Holding MQTT response" in line for line in messages)
+    assert any("instead of the held one" in line for line in messages)
+
+
 async def test_a_late_bind_reply_copy_does_not_fail_the_first_probe(
     unit: FakeGreeDevice, broker: FakeMqttBroker
 ) -> None:
