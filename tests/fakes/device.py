@@ -66,6 +66,7 @@ class FakeGreeDevice(asyncio.DatagramProtocol):
         apply_commands: bool = True,
         read_only_props: set[str] | None = None,
         valueless_props: set[str] | None = None,
+        silent_cmd_values: dict[str, set[int]] | None = None,
     ) -> None:
         """Set up the device.
 
@@ -110,6 +111,10 @@ class FakeGreeDevice(asyncio.DatagramProtocol):
                 no value for, so the reply has fewer values than names. Seen on
                 a GCM unit for the info columns (cols=10, dat=9). Asked alone,
                 such a column comes back with an empty value list.
+            silent_cmd_values: A command that sets any of these columns to one
+                of these values gets no reply at all, and none of its values
+                is applied. Seen: a unit that never answers a command with
+                Quiet 2, but takes Quiet 1 (issue 633).
 
         """
         self.mac = mac
@@ -135,6 +140,7 @@ class FakeGreeDevice(asyncio.DatagramProtocol):
         self.valueless_props = valueless_props or set()
         self.apply_commands = apply_commands
         self.read_only_props = read_only_props or set()
+        self.silent_cmd_values = silent_cmd_values or {}
 
         # The cached state a gateway answers with after a command, and how
         # many more status requests it is used for.
@@ -340,9 +346,20 @@ class FakeGreeDevice(asyncio.DatagramProtocol):
             return self._wrap(self.build_status(pack), self.session_cipher())
 
         if kind == "cmd":
+            if self._is_silent_cmd(pack):
+                return None
             return self._wrap(self.build_command_result(pack), self.session_cipher())
 
         return None
+
+    def _is_silent_cmd(self, pack: dict[str, Any]) -> bool:
+        """Return True if a command sets a value that silent_cmd_values names."""
+        return any(
+            value in self.silent_cmd_values.get(option, set())
+            for option, value in zip(
+                pack.get("opt", []), pack.get("p", []), strict=False
+            )
+        )
 
     # Reply bodies
 

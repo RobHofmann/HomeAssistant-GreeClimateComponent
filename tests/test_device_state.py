@@ -179,6 +179,28 @@ def test_update_and_clear_pending(state: DeviceState) -> None:
     assert state.pending == {}
 
 
+def test_dropping_the_sent_values_keeps_a_newer_one(state: DeviceState) -> None:
+    """A value set while a command was on its way is not the one that was sent."""
+    seed(state, {GreeProp.POWER: 0, GreeProp.FEAT_LIGHT: 0})
+    state.update({GreeProp.POWER: 1, GreeProp.FEAT_LIGHT: 1})
+    sent = dict(state.pending)
+    state.set(GreeProp.FEAT_LIGHT, 0)
+
+    state.drop_pending(sent)
+
+    assert state.pending == {GreeProp.FEAT_LIGHT: 0}
+
+
+def test_restoring_values_keeps_a_newer_one(state: DeviceState) -> None:
+    """Values of a failed command come back, but a value set since then wins."""
+    seed(state, {GreeProp.POWER: 0, GreeProp.FEAT_LIGHT: 0})
+    state.set(GreeProp.FEAT_LIGHT, 0)
+
+    state.restore_pending({GreeProp.POWER: 1, GreeProp.FEAT_LIGHT: 1})
+
+    assert state.pending == {GreeProp.POWER: 1, GreeProp.FEAT_LIGHT: 0}
+
+
 def test_a_pending_value_equal_to_the_raw_one_is_not_a_change(
     state: DeviceState,
 ) -> None:

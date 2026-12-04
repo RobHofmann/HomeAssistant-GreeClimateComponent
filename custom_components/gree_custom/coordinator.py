@@ -283,7 +283,9 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
             ):
                 raise  # propagate original error if recovery fails
 
-            # retry once after recovering IP
+            # retry once after recovering IP. The failed push dropped its
+            # values from pending, so put them back first.
+            self.device.requeue_failed_values()
             await self.device.push_device_status()
 
         self._schedule_follow_up_refresh()

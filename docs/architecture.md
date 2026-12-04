@@ -102,6 +102,7 @@ State lives in `DeviceState`, one per device.
 - `pending` is what we want to send next. `set()` writes here. Reads check `pending` first, then `held`, then `raw`.
 - `held` is what was sent in the last commands to a VRF sub-unit and is not confirmed by the gateway yet. A hold ends when the device reports the sent value, or after 8 s. See [protocol.md](protocol.md#stale-state-after-a-command).
 - `push_device_status()` sends the pending values in one command, moves them to `held`, and then refreshes `raw`.
+- When the command fails, `push_device_status()` drops the sent values from `pending` and raises. The entities then show what the unit reports, and the failed values do not ride along in the next command (issue 633). A value set while the command was on its way is newer, so it stays (`DeviceState.drop_pending()`).
 - `info` holds the `InfoProp` values as strings.
 - `unknown` holds columns the device sent that we do not know. They show up in diagnostics.
 - `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is never in `raw`, so it only needs the capability list.
@@ -134,4 +135,4 @@ An entity is available when the last coordinator poll succeeded and the device c
 
 ## Recovery
 
-When a poll fails with `GreeConnectionError`, the coordinator runs `try_find_new_ip()`. That does a discovery broadcast, and if the device's MAC shows up with a new IP, the config entry is updated and the poll is retried once.
+When a poll fails with `GreeConnectionError`, the coordinator runs `try_find_new_ip()`. That does a discovery broadcast, and if the device's MAC shows up with a new IP, the config entry is updated and the poll is retried once. A failed command is retried the same way: `GreeCoordinator.push_device_status()` first calls `GreeDevice.requeue_failed_values()`, because the failed push dropped its values from `pending`.

@@ -88,7 +88,7 @@ and says what to report.
 | `test_cloud_api.py` | Login, homes, devices, duplicates, firmware info |
 | `test_device_state.py` | Reads, pending values, held values and their TTL, what counts as supported, pruning |
 | `test_device_api_client.py` | Bind and its log levels, the column probe, diagnostic sweeps and the canary, listeners, one bind shared by the sub-units of a controller |
-| `test_device.py` | The poll cycle, the second status read at bind over the cloud, a copy of an empty info sweep reply at bind (replay of a 5.0.9 log), and the rules between features |
+| `test_device.py` | The poll cycle, the second status read at bind over the cloud, a copy of an empty info sweep reply at bind (replay of a 5.0.9 log), a failed command and the Quiet fallback, and the rules between features |
 | `config_flow/test_setup.py` | The user flow with cloud and LAN, closing it after the login, the YAML import and why it refuses reconfigure, reauth after the broker refuses the token |
 | `config_flow/test_reconfigure.py` | The reconfigure menu: finish at once, rediscover with and without new units, edit with and without a new bind, remove, a local-only entry, a VRF host change, closing the flow after a login |
 | `config_flow/test_registry_lookup.py` | `get_device_by_identifier` finds only the device of its own config entry |
@@ -194,8 +194,8 @@ none of that.
 A new failure mode is a new keyword on `FakeGreeDevice`, not a new class. The
 ones that exist are `answer_scan`, `answer_bind`, `scan_delay`, `reply_delay`,
 `max_columns`, `silent_above`, `unsupported_props`, `ignored_props`, `ignore_first`, `drop_after`, `raw_reply`,
-`reply_key`, `answer_status`, `scan_info`, `stale_reads_after_cmd` and
-`apply_commands`. There is also `rotate_key()`, for a device that hands out a
+`reply_key`, `answer_status`, `scan_info`, `stale_reads_after_cmd`,
+`apply_commands` and `silent_cmd_values`. There is also `rotate_key()`, for a device that hands out a
 new session key, and `catch_up()`, which ends the stale reads at once.
 
 The fake encrypts with the component's own cipher. That is a trade-off: it

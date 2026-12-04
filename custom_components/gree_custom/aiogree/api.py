@@ -552,8 +552,12 @@ ZONE_CONTROLLER_FAN_TURBO = 6
 # Added to the raw value of a target temperature column to get degrees
 # Celsius. StTem, the target temperature of a zone, is degrees Celsius minus 16.
 TARGET_TEMPERATURE_OFFSETS: dict[GreeProp, int] = {GreeProp.TARGET_TEMPERATURE_2: 16}
-# The value the Gree app writes to turn Quiet on. Many units ignore 1.
+# The value the Gree app writes to turn Quiet on. On some units Quiet 1 does
+# not make the unit quiet (issue #491).
 QUIET_ON = 2
+# Some units never answer a command with Quiet 2, but take 1 (issue 633).
+# GreeDevice tries this value once when Quiet 2 gets no answer.
+QUIET_ON_FALLBACK = 1
 
 
 class GreeCommand(StrEnum):
