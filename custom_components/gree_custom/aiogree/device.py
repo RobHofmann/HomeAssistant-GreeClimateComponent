@@ -10,6 +10,7 @@ from packaging.version import Version
 
 from .api import (
     QUIET_ON,
+    QUIET_ON_FALLBACK,
     TARGET_TEMPERATURE_OFFSETS,
     ZONE_CONTROLLER_AC_UNIT_SUFFIX,
     ZONE_CONTROLLER_FAN_TURBO,
@@ -135,6 +136,15 @@ class GreeDevice:
             for prop, (low, high) in TELEMETRY_TEMPERATURE_WINDOWS_C.items()
         }
         self._beeper = False
+
+        # The value that turns Quiet on, and whether QUIET_ON_FALLBACK was
+        # tried. Kept in memory only, so each start tries again (issue 633).
+        # See _quiet_fallback_applies.
+        self._quiet_on_value: int = QUIET_ON
+        self._quiet_fallback_tried: bool = False
+
+        # The values of the last push that failed, for requeue_failed_values.
+        self._failed_values: dict[GreeProp, int] = {}
 
         self._firmware_version: str | None = None
         self._firmware_code: str | None = None
@@ -483,9 +493,18 @@ class GreeDevice:
         if self.supports_property(GreeProp.BEEPER_NEW):
             self._state.set(GreeProp.BEEPER_NEW, 1 if self._beeper else 0)
 
+        sent = dict(self._state.pending)
         try:
-            sent = dict(self._state.pending)
-            await self._api.set_props({k.value: v for k, v in sent.items()})
+            try:
+                applied = await self._send_values(sent)
+            except Exception:
+                # Kept in pending, the values would show as set, and they would
+                # ride along in every later command and make it fail too
+                # (issue 633). A value set while the command was on its way
+                # stays.
+                self._state.drop_pending(sent)
+                self._failed_values = sent
+                raise
 
             _LOGGER.debug("[%s:%s] Device status set", self.unique_id, self.transport)
             # A VRF gateway answers the read below from its cache, with the old
@@ -494,11 +513,14 @@ class GreeDevice:
             # value the unit corrects, for example an unsupported swing mode,
             # then shows at once.
             if self.is_sub_unit:
-                self._state.hold(sent)
-            self._state.clear_pending()
+                self._state.hold(applied)
+            self._state.drop_pending(sent)
+            self._failed_values = {}
 
             await self.fetch_device_status()
-            self._log_unconfirmed_values(sent)
+            if applied is not sent:
+                self._learn_quiet_value()
+            self._log_unconfirmed_values(applied)
 
         except GreeConnectionError, GreeProtocolError:
             _LOGGER.exception(
@@ -515,6 +537,80 @@ class GreeDevice:
                 self.transport,
             )
             raise GreeError(f"Error setting device {self._mac_addr} status") from err
+
+    async def _send_values(self, sent: dict[GreeProp, int]) -> dict[GreeProp, int]:
+        """Send the values in one command.
+
+        Returns the values of the command the unit answered. That is `sent`
+        itself, or a copy with Quiet QUIET_ON_FALLBACK, see
+        _quiet_fallback_applies.
+        """
+        try:
+            await self._api.set_props({k.value: v for k, v in sent.items()})
+        except GreeConnectionError:
+            if not self._quiet_fallback_applies(sent):
+                raise
+        else:
+            return sent
+
+        self._quiet_fallback_tried = True
+        retry = {**sent, GreeProp.FEAT_QUIET_MODE: QUIET_ON_FALLBACK}
+        _LOGGER.info(
+            "[%s:%s] No answer to a command with Quiet %d. Sending it again with Quiet %d",
+            self.unique_id,
+            self.transport,
+            QUIET_ON,
+            QUIET_ON_FALLBACK,
+        )
+        await self._api.set_props({k.value: v for k, v in retry.items()})
+        return retry
+
+    def _quiet_fallback_applies(self, sent: Mapping[GreeProp, int]) -> bool:
+        """Return True when a command without an answer is worth a Quiet 1 try.
+
+        Some units never answer a command with Quiet 2, but answer and take
+        Quiet 1 (issue 633). The try costs a second full set of retries, so it
+        runs at most once per start: the unit must still answer a status read,
+        or it is offline and not refusing Quiet. A sub-unit is left out,
+        because its read comes from the gateway cache and cannot confirm
+        Quiet 1.
+        """
+        return (
+            sent.get(GreeProp.FEAT_QUIET_MODE) == QUIET_ON
+            and not self._quiet_fallback_tried
+            and not self.is_sub_unit
+            and self.available
+        )
+
+    def _learn_quiet_value(self) -> None:
+        """Keep Quiet QUIET_ON_FALLBACK when the read after it shows Quiet on."""
+        if self._state.raw.get(GreeProp.FEAT_QUIET_MODE, 0):
+            self._quiet_on_value = QUIET_ON_FALLBACK
+            _LOGGER.warning(
+                "[%s] The unit does not answer a command with Quiet %d, but takes Quiet %d. Using %d to turn Quiet on until the integration starts again",
+                self.unique_id,
+                QUIET_ON,
+                QUIET_ON_FALLBACK,
+                QUIET_ON_FALLBACK,
+            )
+            return
+
+        _LOGGER.info(
+            "[%s] The unit answered Quiet %d, but reports Quiet off. Keeping Quiet %d",
+            self.unique_id,
+            QUIET_ON_FALLBACK,
+            QUIET_ON,
+        )
+
+    def requeue_failed_values(self) -> None:
+        """Put the values of the last failed push back in pending.
+
+        A failed push drops its values from pending. The coordinator calls this
+        before it sends again to a new IP address. A value set since the
+        failure is newer, so it stays.
+        """
+        self._state.restore_pending(self._failed_values)
+        self._failed_values = {}
 
     def _remove_unsupported_props(self) -> None:
         """Remove unsupported properties from the list to update."""
@@ -1412,9 +1508,10 @@ class GreeDevice:
         This mode is ignored until Energy Saving or Smart Heat features are disabled.
         """
 
-        # The Gree app sends 2, not 1. Many units ignore Quiet 1 (issue #491),
-        # so do not change this back to set_bool().
-        self._state.set(GreeProp.FEAT_QUIET_MODE, QUIET_ON if value else 0)
+        # The Gree app sends 2, not 1. On some units 1 is another Quiet mode
+        # (issue #491), so do not change this back to set_bool(). A unit that
+        # never answers Quiet 2 gets 1 once it took it (issue 633).
+        self._state.set(GreeProp.FEAT_QUIET_MODE, self._quiet_on_value if value else 0)
 
         # Quiet and Turbo exclude each other, as in the Gree app: Quiet on turns
         # Turbo off. Only for a unit that has Turbo, so no unknown column is sent.

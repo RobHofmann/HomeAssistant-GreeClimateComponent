@@ -12,6 +12,7 @@ is bound.
 # A test takes a fixture as an argument with the same name. That is the
 # pytest pattern, not shadowing.
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -843,6 +844,94 @@ async def test_a_poll_that_gets_no_answer_raises(
         await bound.fetch_device_status()
 
 
+def command_values(unit: FakeGreeDevice) -> list[dict[str, int]]:
+    """Return the values of every command the unit got, in order."""
+    return [
+        dict(zip(pack["opt"], pack["p"], strict=True))
+        for pack in unit.packs
+        if pack.get("t") == "cmd"
+    ]
+
+
+async def test_a_failed_command_leaves_nothing_pending(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """The entities show what the unit reports, not the value that failed."""
+    unit.silent_cmd_values = {GreeProp.POWER.value: {0}}
+    bound.set_power_mode(False)
+
+    with pytest.raises(GreeConnectionError):
+        await bound.push_device_status()
+
+    assert bound.gather_diagnostics()["state_pending"] == {}
+    assert bound.power_mode is True
+
+
+async def test_a_failed_command_does_not_ride_along_in_the_next_one(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """The next command only holds its own change, so it is not refused too.
+
+    Seen in issue 633: once a command with Quiet failed, every later command
+    still held Quiet and got no answer either.
+    """
+    unit.silent_cmd_values = {GreeProp.FEAT_QUIET_MODE.value: {1, 2}}
+    bound.set_feature_quiet(True)
+    with pytest.raises(GreeConnectionError):
+        await bound.push_device_status()
+    unit.reset_record()
+
+    bound.set_power_mode(False)
+    await bound.push_device_status()
+
+    commands = command_values(unit)
+    assert len(commands) == 1
+    assert GreeProp.FEAT_QUIET_MODE.value not in commands[0]
+    assert GreeProp.FEAT_TURBO_MODE.value not in commands[0]
+    assert unit.values[GreeProp.POWER.value] == 0
+
+
+async def test_a_value_set_while_a_command_fails_is_kept(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """A newer value for the same prop is not the one that failed, so it stays."""
+    unit.silent_cmd_values = {GreeProp.POWER.value: {0}}
+    bound.set_power_mode(False)
+
+    push = asyncio.create_task(bound.push_device_status())
+    for _ in range(100):
+        if command_values(unit):
+            break
+        await asyncio.sleep(0.01)
+    assert command_values(unit), "the command never reached the unit"
+    bound.set_power_mode(True)
+
+    with pytest.raises(GreeConnectionError):
+        await push
+
+    assert bound.gather_diagnostics()["state_pending"] == {GreeProp.POWER.value: 1}
+
+
+async def test_the_values_of_a_failed_command_can_be_sent_again(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """The coordinator sends them again after it found a new IP address."""
+    unit.silent_cmd_values = {GreeProp.POWER.value: {0}}
+    bound.set_power_mode(False)
+    with pytest.raises(GreeConnectionError):
+        await bound.push_device_status()
+    unit.silent_cmd_values = {}
+    unit.reset_record()
+
+    bound.requeue_failed_values()
+    await bound.push_device_status()
+
+    commands = command_values(unit)
+    assert len(commands) == 1
+    assert commands[0][GreeProp.POWER.value] == 0
+    assert unit.values[GreeProp.POWER.value] == 0
+
+
 async def test_unbind(unit: FakeGreeDevice, bound: GreeDevice) -> None:
     """After an unbind the device is no longer available."""
     await bound.unbind_device()
@@ -1335,7 +1424,7 @@ async def test_the_plain_feature_switches(bound: GreeDevice) -> None:
 async def test_quiet_is_sent_as_the_app_sends_it(
     unit: FakeGreeDevice, bound: GreeDevice, on: bool, sent: int
 ) -> None:
-    """The Gree app sends Quiet 2. Many units ignore Quiet 1 (issue #491)."""
+    """The Gree app sends Quiet 2. On some units 1 is another Quiet mode (issue #491)."""
     if not on:
         # Start from Quiet on, so turning it off is a real change.
         unit.values[GreeProp.FEAT_QUIET_MODE.value] = 2
@@ -1389,6 +1478,123 @@ async def test_quiet_off_leaves_turbo_alone(
     bound.set_feature_quiet(False)
 
     assert bound.feature_turbo is True
+
+
+async def test_a_unit_that_answers_quiet_2_gets_one_command(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """No fallback when the unit answers: Quiet 2 in a single command."""
+    unit.reset_record()
+
+    bound.set_feature_quiet(True)
+    await bound.push_device_status()
+
+    commands = command_values(unit)
+    assert len(commands) == 1
+    assert commands[0][GreeProp.FEAT_QUIET_MODE.value] == 2
+
+
+async def test_a_unit_that_only_answers_quiet_1_gets_quiet_1(
+    unit: FakeGreeDevice, bound: GreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """The unit of issue 633 never answers Quiet 2, but answers and takes 1."""
+    unit.silent_cmd_values = {GreeProp.FEAT_QUIET_MODE.value: {2}}
+    unit.reset_record()
+
+    bound.set_feature_quiet(True)
+    await bound.push_device_status()
+
+    first, second = command_values(unit)
+    assert first[GreeProp.FEAT_QUIET_MODE.value] == 2
+    assert second[GreeProp.FEAT_QUIET_MODE.value] == 1
+    # Only Quiet changes: Tur and the beeper columns go along as they were.
+    quiet = GreeProp.FEAT_QUIET_MODE.value
+    assert {k: v for k, v in first.items() if k != quiet} == {
+        k: v for k, v in second.items() if k != quiet
+    }
+    assert unit.values[quiet] == 1
+    assert bound.feature_quiet is True
+    assert bound.gather_diagnostics()["state_pending"] == {}
+    assert any("takes Quiet 1" in line for line in gree_logs.warnings())
+
+    # The value is learned: the next time Quiet goes on, 1 goes in one command.
+    bound.set_feature_quiet(False)
+    await bound.push_device_status()
+    unit.reset_record()
+
+    bound.set_feature_quiet(True)
+    await bound.push_device_status()
+
+    commands = command_values(unit)
+    assert len(commands) == 1
+    assert commands[0][quiet] == 1
+
+
+async def test_quiet_1_without_an_answer_learns_nothing(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """Both values go unanswered: the push fails and Quiet 2 stays."""
+    quiet = GreeProp.FEAT_QUIET_MODE.value
+    unit.silent_cmd_values = {quiet: {1, 2}}
+    unit.reset_record()
+
+    bound.set_feature_quiet(True)
+    with pytest.raises(GreeConnectionError):
+        await bound.push_device_status()
+
+    assert [command[quiet] for command in command_values(unit)] == [2, 1]
+    assert bound.gather_diagnostics()["state_pending"] == {}
+    assert bound.feature_quiet is False
+
+    # The fallback was tried once since the start, so it is not tried again.
+    unit.reset_record()
+    bound.set_feature_quiet(True)
+    with pytest.raises(GreeConnectionError):
+        await bound.push_device_status()
+
+    assert [command[quiet] for command in command_values(unit)] == [2]
+
+
+async def test_quiet_1_that_the_unit_does_not_take_learns_nothing(
+    unit: FakeGreeDevice, bound: GreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """Quiet 1 is answered, but the read shows Quiet off: keep Quiet 2.
+
+    The command was answered, so the push itself does not fail.
+    """
+    quiet = GreeProp.FEAT_QUIET_MODE.value
+    unit.silent_cmd_values = {quiet: {2}}
+    unit.read_only_props = {quiet}
+    unit.reset_record()
+
+    bound.set_feature_quiet(True)
+    await bound.push_device_status()
+
+    assert [command[quiet] for command in command_values(unit)] == [2, 1]
+    assert bound.feature_quiet is False
+    assert not any("takes Quiet 1" in line for line in gree_logs.warnings())
+
+    unit.reset_record()
+    bound.set_feature_quiet(True)
+    with pytest.raises(GreeConnectionError):
+        await bound.push_device_status()
+
+    assert [command[quiet] for command in command_values(unit)] == [2]
+
+
+async def test_a_sub_unit_gets_no_quiet_fallback(
+    unit: FakeGreeDevice, bound_sub_unit: GreeDevice
+) -> None:
+    """The gateway answers the read from its cache, so it cannot confirm Quiet 1."""
+    quiet = GreeProp.FEAT_QUIET_MODE.value
+    unit.silent_cmd_values = {quiet: {2}}
+    unit.reset_record()
+
+    bound_sub_unit.set_feature_quiet(True)
+    with pytest.raises(GreeConnectionError):
+        await bound_sub_unit.push_device_status()
+
+    assert [command[quiet] for command in command_values(unit)] == [2]
 
 
 @pytest.mark.parametrize(("reported", "quiet"), [(0, False), (1, True), (2, True)])
