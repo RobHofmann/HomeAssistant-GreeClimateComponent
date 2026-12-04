@@ -279,6 +279,9 @@
             },
             "outdoor_coil_temperature": {
                 "name": "Température de la batterie extérieure"
+            },
+            "energy": {
+                "name": "Énergie"
             }
         },
         "binary_sensor": {

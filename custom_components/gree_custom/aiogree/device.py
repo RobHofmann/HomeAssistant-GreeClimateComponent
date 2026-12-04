@@ -35,6 +35,7 @@ from .api import (
 from .cloud_api import FirmwareInfoResponse, GreeRegion, gree_get_latest_firmware_info
 from .const import (
     DEFAULT_DEVICE_USERID,
+    ENERGY_SCALE,
     MAX_HUM_COOL_P,
     MAX_HUM_DRY_P,
     MIN_HUM_COOL_P,
@@ -561,6 +562,9 @@ class GreeDevice:
         # that the unit has no frequency. Some units answer 0 at all times
         # (issue 615). So the user turns the frequency on as a feature, and
         # compressor_running only trusts a 0 after a value above 0.
+        #
+        # Cumulative energy (ElcAll) is also kept at 0: a new unit starts at 0,
+        # while units without an energy counter leave the column out.
 
         # The ducted unit of a zone controller answers StTem and StFahFlg too,
         # always with 0, the same as a zone set to 16 degrees Celsius. It has
@@ -977,6 +981,18 @@ class GreeDevice:
     def outdoor_coil_temperature_c(self) -> int | None:
         """Return the outdoor unit coil temperature if available."""
         return self._telemetry_temperature_c(GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE)
+
+    @property
+    def energy_total_kwh(self) -> float | None:
+        """Return cumulative energy consumption in kWh if available."""
+        if not self._state.supports(GreeProp.SENSOR_ENERGY_TOTAL):
+            return None
+
+        raw = self._state.get(GreeProp.SENSOR_ENERGY_TOTAL)
+        if raw is None or raw < 0:
+            return None
+
+        return round(raw * ENERGY_SCALE, 1)
 
     @property
     def power_mode(self) -> bool:

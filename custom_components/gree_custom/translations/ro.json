@@ -279,6 +279,9 @@
             },
             "outdoor_coil_temperature": {
                 "name": "Temperatură serpentină exterioară"
+            },
+            "energy": {
+                "name": "Energie"
             }
         },
         "binary_sensor": {

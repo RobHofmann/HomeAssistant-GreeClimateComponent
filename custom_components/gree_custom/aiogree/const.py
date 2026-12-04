@@ -42,5 +42,8 @@ MAX_HUM_COOL_P = 80
 MIN_HUM_DRY_P = 30
 MAX_HUM_DRY_P = 70
 
+# ElcAll reports cumulative energy in tenths of a kWh.
+ENERGY_SCALE = 0.1
+
 DEFAULT_DEVICE_USERID = 0
 DEFAULT_DEVICE_PORT = 7000

@@ -1849,6 +1849,7 @@ def test_auxiliary_heat_is_asked_only_once_in_a_full_sweep() -> None:
     assert "AssHt" not in {prop.value for prop in OtherProps}
 
 
+<<<<<<< HEAD
 #
 # Capabilities: what the configured features need
 #
@@ -2096,5 +2097,76 @@ async def test_energy_saving_leaves_unsupported_features_alone(
         assert not any(
             "is unsupported on this device" in line for line in gree_logs.messages()
         )
+    finally:
+        await transport.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "expected_kwh"),
+    [
+        (2908, 290.8),
+        (0, 0.0),
+        (1, 0.1),
+        (-5, None),
+    ],
+)
+async def test_energy_total_reads_elcall_in_tenths_of_kwh(
+    unit: FakeGreeDevice, raw_value: int, expected_kwh: float | None
+) -> None:
+    """ElcAll reports cumulative energy in tenths of a kWh, including 0."""
+    unit.values[GreeProp.SENSOR_ENERGY_TOTAL.value] = raw_value
+    device, transport = await bind(unit)
+
+    try:
+        assert device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.energy_total_kwh == expected_kwh
+    finally:
+        await transport.disconnect()
+
+
+async def test_energy_total_updates_on_poll(unit: FakeGreeDevice) -> None:
+    """A new ElcAll reading updates energy_total_kwh on the next poll."""
+    unit.values[GreeProp.SENSOR_ENERGY_TOTAL.value] = 2908
+    device, transport = await bind(unit)
+
+    try:
+        assert device.energy_total_kwh == 290.8
+
+        unit.values[GreeProp.SENSOR_ENERGY_TOTAL.value] = 2915
+        await device.fetch_device_status()
+        assert device.energy_total_kwh == 291.5
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_unit_without_energy_meter_drops_elcall(
+    unit: FakeGreeDevice,
+) -> None:
+    """The first poll drops ElcAll when the unit does not answer it."""
+    unit.unsupported_props = {GreeProp.SENSOR_ENERGY_TOTAL.value}
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.energy_total_kwh is None
+
+        unit.reset_record()
+        await device.fetch_device_status()
+
+        polled = status_columns(unit)
+        assert GreeProp.POWER.value in polled
+        assert GreeProp.SENSOR_ENERGY_TOTAL.value not in polled
+    finally:
+        await transport.disconnect()
+
+
+async def test_an_empty_energy_answer_drops_elcall(unit: FakeGreeDevice) -> None:
+    """An empty string for ElcAll is treated as unsupported."""
+    unit.values[GreeProp.SENSOR_ENERGY_TOTAL.value] = ""
+    device, transport = await bind(unit)
+
+    try:
+        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.energy_total_kwh is None
     finally:
         await transport.disconnect()

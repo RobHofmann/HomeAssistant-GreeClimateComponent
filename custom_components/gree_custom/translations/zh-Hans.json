@@ -279,6 +279,9 @@
             },
             "outdoor_coil_temperature": {
                 "name": "室外盘管温度"
+            },
+            "energy": {
+                "name": "能量"
             }
         },
         "binary_sensor": {

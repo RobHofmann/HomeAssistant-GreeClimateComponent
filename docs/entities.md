@@ -74,6 +74,7 @@ Created when the unit has the sensor. Some are disabled by default: enable them 
 | Indoor Temperature | °C | yes | The room temperature the unit measures. |
 | Outdoor Temperature | °C | no, for a device added from 5.0 on | The outdoor unit's temperature sensor. A device that already had this sensor keeps it as it was. |
 | Indoor Humidity | % | yes | The room humidity the unit measures. |
+| Energy | kWh | yes | Cumulative energy consumption reported by the unit (`ElcAll`). Compatible with the Home Assistant Energy dashboard. |
 | Compressor Frequency | Hz | no | How fast the compressor runs. 0 while it rests. Needs the feature Compressor Running. Some units always report 0, also while the compressor runs. |
 | Compressor Temperature | °C | no | The temperature of the compressor. |
 | Indoor Coil Temperature | °C | no | The temperature of the coil in the indoor unit. |

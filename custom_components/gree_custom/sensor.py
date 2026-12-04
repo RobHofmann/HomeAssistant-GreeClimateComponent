@@ -15,6 +15,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    UnitOfEnergy,
     UnitOfFrequency,
     UnitOfTemperature,
 )
@@ -28,6 +29,7 @@ from .const import (
     GATTR_COMPRESSOR_FREQUENCY,
     GATTR_COMPRESSOR_RUNNING,
     GATTR_COMPRESSOR_TEMPERATURE,
+    GATTR_ENERGY,
     GATTR_HUMIDITY,
     GATTR_INDOOR_COIL_TEMPERATURE,
     GATTR_INDOOR_TEMPERATURE,
@@ -82,6 +84,16 @@ SENSOR_TYPES: list[GreeSensorDescription] = [
         native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=0,
         value_func=lambda device: device.humidity,
+    ),
+    GreeSensorDescription(
+        auto_device_support=True,
+        key=GATTR_ENERGY,
+        translation_key=GATTR_ENERGY,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_func=lambda device: device.energy_total_kwh,
     ),
     # Compressor telemetry. Created only when the unit reports it, and
     # disabled by default. Diagnostic, so the area card leaves the coil and

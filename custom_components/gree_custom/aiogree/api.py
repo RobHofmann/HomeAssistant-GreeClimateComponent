@@ -110,6 +110,8 @@ class GreeProp(StrEnum):
     SENSOR_COMPRESSOR_TEMPERATURE = "CompressorTem"
     SENSOR_INDOOR_COIL_TEMPERATURE = "InEvaTem"
     SENSOR_OUTDOOR_COIL_TEMPERATURE = "OutEvaTem"
+    # cumulative energy consumption in tenths of a kWh (not available on all units)
+    SENSOR_ENERGY_TOTAL = "ElcAll"
 
     # If set to 0 the unit will beep on every command
     BEEPER = "Buzzer_ON_OFF"
