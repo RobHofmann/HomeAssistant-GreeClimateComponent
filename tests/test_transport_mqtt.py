@@ -11,12 +11,17 @@ does with a status the device pushes on its own.
 # pytest pattern, not shadowing.
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 import json
+from typing import Any
 
 from aiogree import transport_mqtt
+from aiogree.api import gree_try_bind
+from aiogree.cipher import EncryptionVersion, get_cipher
 from aiogree.cloud_api import GreeRegion
-from aiogree.errors import GreeRuntimeError
+from aiogree.errors import GreeBindingError, GreeRuntimeError
+from aiogree.helpers import gree_decrypt_pack, gree_encrypt_pack
+from aiogree.transport import make_reply_check
 from aiogree.transport_mqtt import MQTT_SERVERS, GreeMqttTransport
 import pytest
 
@@ -26,6 +31,10 @@ from .fakes.mqtt import FakeMqttClient
 MAC = "9424b8fd5ba3"
 # Two VRF sub-units behind the controller MAC above.
 SUB_MACS = (f"{MAC}00", f"{MAC}01")
+# A controller of another device on the same cloud account.
+OTHER_MAC = "c03937b12280"
+# The generic V1 cipher, to put a reply on the wire the way a device does.
+CIPHER = get_cipher(EncryptionVersion.V1)
 
 
 @pytest.fixture
@@ -143,9 +152,395 @@ async def test_a_request_is_published_and_waits_for_its_response(
 
     assert broker().published == [(f"request/{MAC}", '{"t":"status"}')]
 
-    broker().deliver(f"response/{MAC}/x", '{"t":"dat"}')
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
 
     assert await task == '{"t":"dat"}'
+
+
+@pytest.mark.parametrize(
+    "version", [None, EncryptionVersion.V1], ids=["auto", "v1-given"]
+)
+async def test_a_cloud_bind_tries_v1_once(
+    transport: GreeMqttTransport, version: EncryptionVersion | None
+) -> None:
+    """The relay server uses V1 for every unit, so V2 would only cost a timeout.
+
+    Issue 622: a late V1 reply also failed the V2 attempt that waited for it.
+    """
+    await add(transport)
+
+    with pytest.raises(GreeBindingError):
+        await gree_try_bind(MAC, 0, version, None, transport)
+
+    assert [topic for topic, _ in broker().published] == [f"request/{MAC}"]
+    envelope = json.loads(broker().published[0][1])
+    assert "tag" not in envelope
+    assert gree_decrypt_pack(envelope, CIPHER)["pack"]["t"] == "bind"
+
+
+async def wait_for_reply(
+    transport: GreeMqttTransport,
+    mac_device: str | None = None,
+    is_reply: Callable[[str], bool] | None = None,
+) -> asyncio.Future[str]:
+    """Publish a request and return the task that waits for its response."""
+    task = asyncio.ensure_future(
+        transport.request(
+            MAC, '{"t":"status"}', mac_device=mac_device, is_reply=is_reply
+        )
+    )
+    await settle()
+    return task
+
+
+async def assert_ignored(
+    task: asyncio.Future[str], topic: str, payload: str = '{"t":"wrong"}'
+) -> None:
+    """Deliver a response and check that it did not complete the request."""
+    broker().deliver(topic, payload)
+    await settle()
+
+    assert not task.done()
+
+
+async def test_a_late_reply_of_another_controller_is_ignored(
+    transport: GreeMqttTransport, gree_logs: RecordingHandler
+) -> None:
+    """Issue 622: a late reply of one device completed the bind of another."""
+    await add(transport)
+    task = await wait_for_reply(transport)
+
+    await assert_ignored(task, f"response/{OTHER_MAC}/{OTHER_MAC}00")
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+
+    assert await task == '{"t":"dat"}'
+    # Only the controller of the response is looked at, and nothing waits there.
+    assert any("no request is waiting" in line for line in gree_logs.messages())
+
+
+async def add_other(transport: GreeMqttTransport) -> None:
+    """Add a device of another controller on the same account."""
+    await transport.add_device(mac_addr=OTHER_MAC, mac_addr_controller=OTHER_MAC)
+
+
+def request_other(transport: GreeMqttTransport) -> asyncio.Future[str]:
+    """Start a request to the other controller."""
+    return asyncio.ensure_future(transport.request(OTHER_MAC, '{"t":"other"}'))
+
+
+async def test_two_controllers_each_get_their_own_reply(
+    transport: GreeMqttTransport,
+) -> None:
+    """Review of PR 648: a late controller does not hold up another."""
+    await add(transport)
+    await add_other(transport)
+    first = await wait_for_reply(transport)
+    second = request_other(transport)
+    await settle()
+
+    assert len(broker().published) == 2
+
+    broker().deliver(f"response/{OTHER_MAC}", "other reply")
+    assert await second == "other reply"
+    assert not first.done()
+
+    broker().deliver(f"response/{MAC}", "reply")
+    assert await first == "reply"
+
+
+async def test_a_silent_controller_does_not_block_another(
+    transport: GreeMqttTransport,
+) -> None:
+    """A device that never answers costs only its own requests the timeout."""
+    await add(transport)
+    await add_other(transport)
+    silent = asyncio.ensure_future(
+        transport.request(MAC, '{"t":"status"}', timeout=0.5)
+    )
+    await settle()
+
+    other = request_other(transport)
+    await settle()
+    broker().deliver(f"response/{OTHER_MAC}", "other reply")
+
+    assert await other == "other reply"
+    assert not silent.done()
+    with pytest.raises(TimeoutError):
+        await silent
+
+
+async def test_sub_units_of_one_controller_wait_for_each_other(
+    transport: GreeMqttTransport,
+) -> None:
+    """Sub-units may answer on the controller topic, so one request at a time."""
+    await add(transport, SUB_MACS[0])
+    await add(transport, SUB_MACS[1])
+    first = await wait_for_reply(transport, mac_device=SUB_MACS[0])
+    second = await wait_for_reply(transport, mac_device=SUB_MACS[1])
+
+    assert len(broker().published) == 1
+
+    broker().deliver(f"response/{MAC}/{SUB_MACS[0]}", "first reply")
+    assert await first == "first reply"
+    await settle()
+
+    assert len(broker().published) == 2
+    assert not second.done()
+
+    broker().deliver(f"response/{MAC}/{SUB_MACS[1]}", "second reply")
+    assert await second == "second reply"
+
+
+async def test_a_response_of_another_controller_does_not_complete_a_request(
+    transport: GreeMqttTransport,
+) -> None:
+    """Only the request of the controller in the topic can take the response."""
+    await add(transport)
+    task = await wait_for_reply(transport)
+
+    await assert_ignored(task, f"response/{OTHER_MAC}")
+    broker().deliver(f"response/{MAC}", "reply")
+
+    assert await task == "reply"
+
+
+async def test_a_timeout_frees_the_controller_for_the_next_request(
+    transport: GreeMqttTransport,
+) -> None:
+    """The request that timed out leaves nothing behind for its controller."""
+    await add(transport)
+
+    with pytest.raises(TimeoutError):
+        await transport.request(MAC, '{"t":"status"}', timeout=0.1)
+
+    assert MAC not in transport._pending  # noqa: SLF001
+
+    task = await wait_for_reply(transport)
+    broker().deliver(f"response/{MAC}", "reply")
+
+    assert await task == "reply"
+
+
+async def test_a_reply_of_a_sibling_sub_unit_is_ignored(
+    transport: GreeMqttTransport,
+) -> None:
+    """Two sub-units share a controller, but not a response topic."""
+    await add(transport, SUB_MACS[0])
+    task = await wait_for_reply(transport, mac_device=SUB_MACS[0])
+
+    await assert_ignored(task, f"response/{MAC}/{SUB_MACS[1]}")
+    broker().deliver(f"response/{MAC}/{SUB_MACS[0]}", '{"t":"dat"}')
+
+    assert await task == '{"t":"dat"}'
+
+
+@pytest.mark.parametrize(
+    "topic",
+    [f"response/{MAC}/{SUB_MACS[0]}", f"response/{MAC}"],
+    ids=["device-topic", "controller-topic"],
+)
+async def test_a_sub_unit_request_completes_on_its_topics(
+    transport: GreeMqttTransport, topic: str
+) -> None:
+    """A request addressed to the controller only may come back without the sub."""
+    await add(transport, SUB_MACS[0])
+    task = await wait_for_reply(transport, mac_device=SUB_MACS[0])
+
+    broker().deliver(topic, '{"t":"dat"}')
+
+    assert await task == '{"t":"dat"}'
+
+
+@pytest.mark.parametrize("mac_device", [None, MAC], ids=["no-device", "same-mac"])
+async def test_a_plain_request_ignores_a_sub_unit_topic(
+    transport: GreeMqttTransport, mac_device: str | None, gree_logs: RecordingHandler
+) -> None:
+    """A plain unit answers on the controller topic only."""
+    await add(transport)
+    task = await wait_for_reply(transport, mac_device=mac_device)
+
+    await assert_ignored(task, f"response/{MAC}/{MAC}00")
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+
+    assert await task == '{"t":"dat"}'
+    assert any(
+        "not the topic of the pending request" in line for line in gree_logs.messages()
+    )
+
+
+async def test_the_topic_match_ignores_case(transport: GreeMqttTransport) -> None:
+    """The cloud and the config entry may write a MAC in another case."""
+    await add(transport, SUB_MACS[0])
+    task = await wait_for_reply(transport, mac_device=SUB_MACS[0].upper())
+
+    broker().deliver(f"response/{MAC.upper()}/{SUB_MACS[0]}", '{"t":"dat"}')
+
+    assert await task == '{"t":"dat"}'
+
+
+@pytest.mark.parametrize(
+    ("mac_device", "topic"),
+    [
+        (None, f"response/{MAC}1"),
+        (SUB_MACS[0], f"response/{MAC}/{SUB_MACS[0]}1"),
+        (SUB_MACS[0], f"response/{MAC}1/{SUB_MACS[0]}"),
+    ],
+    ids=["controller", "device", "controller-of-sub"],
+)
+async def test_a_mac_that_only_shares_a_prefix_does_not_match(
+    transport: GreeMqttTransport, mac_device: str | None, topic: str
+) -> None:
+    """The topic is compared segment by segment, not as a prefix."""
+    await add(transport)
+    task = await wait_for_reply(transport, mac_device=mac_device)
+
+    await assert_ignored(task, topic)
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+
+    assert await task == '{"t":"dat"}'
+
+
+async def test_a_copy_of_an_earlier_reply_is_skipped(
+    transport: GreeMqttTransport, gree_logs: RecordingHandler
+) -> None:
+    """A reply that the check rejects does not complete the request."""
+    await add(transport)
+    task = await wait_for_reply(transport, is_reply=lambda raw: raw != "copy")
+
+    await assert_ignored(task, f"response/{MAC}", "copy")
+    broker().deliver(f"response/{MAC}", "reply")
+
+    assert await task == "reply"
+    assert any("a copy of an earlier reply" in line for line in gree_logs.messages())
+
+
+async def test_a_reply_check_that_raises_accepts_the_response(
+    transport: GreeMqttTransport,
+) -> None:
+    """The caller's own error handling judges a response the check cannot read."""
+    await add(transport)
+
+    def broken(raw: str) -> bool:
+        raise ValueError("cannot read")
+
+    task = await wait_for_reply(transport, is_reply=broken)
+    broker().deliver(f"response/{MAC}", "garbage")
+
+    assert await task == "garbage"
+
+
+async def test_a_response_never_reaches_the_listeners(
+    transport: GreeMqttTransport,
+) -> None:
+    """A response with no request waiting is dropped, not passed on as status."""
+    seen: list[str] = []
+    await transport.add_device(
+        mac_addr=MAC,
+        mac_addr_controller=MAC,
+        listener=lambda topic, payload: seen.append(topic),
+    )
+
+    broker().deliver(f"response/{MAC}", json.dumps({"t": "pack"}))
+    await settle()
+
+    assert not seen
+
+
+def encrypted_reply(pack: dict[str, Any]) -> str:
+    """Return a reply as it comes over the wire, the pack encrypted."""
+    return json.dumps(gree_encrypt_pack({"t": "pack", "pack": pack}, CIPHER))
+
+
+async def test_a_stale_status_copy_does_not_answer_the_next_request(
+    transport: GreeMqttTransport,
+) -> None:
+    """Issue 622: asked one column at a time, each answer was the previous one."""
+    await add(transport)
+    payload = {
+        "cid": "app",
+        "t": "pack",
+        "pack": {"t": "status", "mac": MAC, "cols": ["WdSpd"]},
+    }
+    task = asyncio.ensure_future(
+        transport.request_json(MAC, payload, CIPHER, mac_device=MAC)
+    )
+    await settle()
+
+    stale = {"t": "dat", "cols": ["SetTem"], "dat": [24]}
+    await assert_ignored(task, f"response/{MAC}", encrypted_reply(stale))
+
+    fresh = {"t": "dat", "cols": ["WdSpd"], "dat": [3]}
+    broker().deliver(f"response/{MAC}", encrypted_reply(fresh))
+
+    assert (await task)["pack"] == fresh
+
+
+STATUS_PACK = {"t": "status", "mac": MAC, "cols": ["Pow", "Mod"]}
+CMD_PACK = {"t": "cmd", "sub": MAC, "opt": ["Pow", "Mod"], "p": [1, 2]}
+
+
+@pytest.mark.parametrize(
+    ("request_pack", "reply_pack", "expected"),
+    [
+        (STATUS_PACK, {"t": "dat", "cols": ["SetTem"], "dat": [24]}, False),
+        (STATUS_PACK, {"t": "dat", "cols": ["Pow", "SetTem"], "dat": [1, 24]}, False),
+        (STATUS_PACK, {"t": "dat", "cols": ["Pow", "Mod"], "dat": [1, 2]}, True),
+        (STATUS_PACK, {"t": "dat", "cols": ["Pow"], "dat": [1]}, True),
+        (STATUS_PACK, {"t": "dat", "cols": [], "dat": []}, True),
+        (STATUS_PACK, {"t": "dat", "r": 200}, True),
+        (CMD_PACK, {"t": "res", "opt": ["SetTem"], "p": [24], "r": 200}, False),
+        (CMD_PACK, {"t": "res", "opt": ["Pow", "Mod"], "p": [1, 2], "r": 200}, True),
+        (CMD_PACK, {"t": "res", "opt": ["Pow"], "p": [1], "r": 200}, True),
+        (CMD_PACK, {"t": "res", "r": 200}, True),
+        (STATUS_PACK, {"t": "res", "r": 200}, False),
+        (CMD_PACK, {"t": "dat", "cols": [], "dat": []}, False),
+    ],
+    ids=[
+        "status-other-cols",
+        "status-extra-col",
+        "status-same-cols",
+        "status-fewer-cols",
+        "status-no-cols",
+        "status-cols-missing",
+        "cmd-other-opt",
+        "cmd-same-opt",
+        "cmd-fewer-opt",
+        "cmd-opt-missing",
+        "status-got-cmd-reply",
+        "cmd-got-status-reply",
+    ],
+)
+def test_the_reply_check_rejects_only_a_reply_to_another_request(
+    request_pack: dict[str, Any], reply_pack: dict[str, Any], expected: bool
+) -> None:
+    """A device may answer fewer columns than asked, never other ones."""
+    is_reply = make_reply_check(request_pack, CIPHER)
+
+    assert is_reply is not None
+    assert is_reply(encrypted_reply(reply_pack)) is expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ['{"t": "pack", "pack": "not-encrypted"}', "not json", '{"t": "pack"}'],
+    ids=["undecryptable", "not-json", "no-pack"],
+)
+def test_the_reply_check_accepts_what_it_cannot_read(raw: str) -> None:
+    """Only positive evidence of a mismatch rejects a reply."""
+    is_reply = make_reply_check(STATUS_PACK, CIPHER)
+
+    assert is_reply is not None
+    assert is_reply(raw) is True
+
+
+@pytest.mark.parametrize(
+    "pack",
+    [{"t": "bind", "mac": MAC, "uid": 0}, {"t": "status", "mac": MAC}, None],
+    ids=["bind", "status-without-cols", "no-pack"],
+)
+def test_there_is_no_reply_check_without_an_echoed_list(pack: Any) -> None:
+    """A bind or a scan reply has nothing to compare with."""
+    assert make_reply_check(pack, CIPHER) is None
 
 
 async def test_a_request_without_an_answer_times_out(

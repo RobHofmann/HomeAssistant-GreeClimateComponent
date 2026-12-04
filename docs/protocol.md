@@ -8,6 +8,7 @@ Facts about how Gree devices behave on the wire. Most of these are not visible f
 - V2 is AES-128 GCM with a fixed IV (`GCM_IV`) and a `tag` field in the packet.
 - `EncryptionVersion.V1 = 1`, `V2 = 2`. In config, `"0"` means auto detect: try V1, then V2.
 - V2 is only used locally. Over MQTT (cloud) the device always uses V1.
+- So a bind over MQTT tries V1 only, with no fallback to V2 (`bind_fallback` is False on `GreeMqttTransport`). The bind goes to the Gree relay server, not to the unit, and the relay server uses V1 for every unit. A V2 attempt would only cost a timeout. A bind never tries one version twice: every attempt uses the generic key of its version, and the device key is only compared after the bind. With the fallback (UDP), the given version comes first, then the other one.
 - A device silently drops any pack it cannot decrypt. No reply is the normal sign of a wrong key, not an error message.
 
 ## Requests and batching
@@ -196,4 +197,7 @@ MACs are written in lower case with no separators. Talking to a device needs two
 
 - Login and device list go over HTTPS to a regional `*grih.gree.com` host. Control goes over MQTT to the matching `mqtt-*.gree.com` broker. Both are picked from `GreeRegion`.
 - The MQTT transport sends each request once. There are no retries at the transport level.
+- All devices of one account share one MQTT connection, and the cloud often answers late. So `GreeMqttTransport.request()` only takes a response on the topic of the device it asked (issue 622). A plain unit answers on `response/<controller>`. A sub-unit answers on `response/<controller>/<device>`. Which topic a sub-unit uses for each kind of request is not verified, so `response/<controller>` is also taken for it. For a bind, which goes to the controller, `DeviceApiClient` passes the MAC of the device, so a sub-unit takes both topics there too. Topics are compared per segment, ignoring upper and lower case. A response on any other topic is logged at debug level and dropped, also when no request waits.
+- Each controller has its own request lock. Requests to different controllers run in parallel, so a unit that does not answer only delays its own requests. Requests to one controller and its sub-units wait for each other, because they may all answer on `response/<controller>`.
+- The cloud can send one response two or three times. For a `status` or `cmd` request, `request_json()` passes a check from `make_reply_check()`. The check rejects a reply whose `cols` or `opt` name an item this request did not ask for. It also rejects a reply of the other type: a command reply (`t` is `res`) while a status request waits, or a status reply (`t` is `dat`) while a command waits. Such a reply is a copy of an earlier one, so the request keeps waiting. Fewer items, no list, or a reply that cannot be decrypted count as a match. A copy whose items are a subset of the new request is not caught. A bind gets no check, but over MQTT it is one V1 request, so no V2 attempt waits behind it for a late V1 reply.
 - Pushed status arrives on a `status` topic and goes through the same `gree_process_status_pack()` as polled status.

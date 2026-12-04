@@ -81,7 +81,7 @@ and says what to report.
 | `test_payloads.py` | The pack builders, `gree_extract_macs`, `redact_str`, `chunked` |
 | `test_helpers.py` | Temperature and humidity math, `TempOffsetResolver`, pack wrapping |
 | `test_transport_udp.py` | Retries, backoff, the split of a command when batching is off |
-| `test_transport_mqtt.py` | Topics, matching a response to its request, pushed status |
+| `test_transport_mqtt.py` | Topics, matching a response to its request, pushed status, a cloud bind that sends one V1 request |
 | `test_discovery_local.py` | Scan, silence, several devices, the listen window, broken replies |
 | `test_discovery_vrf.py` | A gateway with sub-devices: the three request forms, joining their lists, both reply shapes, gateways side by side |
 | `test_discovery_merge.py` | Cloud discovery and merging it with the local list |

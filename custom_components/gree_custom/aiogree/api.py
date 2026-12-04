@@ -654,6 +654,7 @@ async def gree_get_response(
     transport: GreeBaseTransport,
     max_attempts: int | None = None,
     timeout: float | None = None,
+    mac_device: str | None = None,
 ) -> dict:
     """Send a request to the device and return the decoded response.
 
@@ -664,6 +665,7 @@ async def gree_get_response(
         transport: Transport to send the emssage throuhg
         max_attempts: Attempts for this request instead of the transport's own
         timeout: Reply timeout for this request instead of the transport's own
+        mac_device: MAC of the device the request is for, None for the controller
 
     Returns:
         Decrypted JSON response
@@ -672,7 +674,12 @@ async def gree_get_response(
 
     try:
         data = await transport.request_json(
-            mac_controller, json_data, cipher, max_attempts, timeout
+            mac_controller,
+            json_data,
+            cipher,
+            max_attempts,
+            timeout,
+            mac_device=mac_device,
         )
     except GreeConnectionError:
         raise
@@ -691,6 +698,7 @@ async def gree_get_response_pack(
     transport: GreeBaseTransport,
     max_attempts: int | None = None,
     timeout: float | None = None,
+    mac_device: str | None = None,
 ) -> dict[str, Any]:
     """Send a request to the device and return the decoded response pack.
 
@@ -699,6 +707,7 @@ async def gree_get_response_pack(
         json_data: JSON payload to send
         cipher: Device cipher to encrypt and decrypt the JSON pack, if present
         transport: Transport to send the emssage throuhg
+        mac_device: MAC of the device the request is for, None for the controller
 
     Returns:
         Decrypted JSON pack response
@@ -706,7 +715,13 @@ async def gree_get_response_pack(
     """
 
     data = await gree_get_response(
-        mac_controller, json_data, cipher, transport, max_attempts, timeout
+        mac_controller,
+        json_data,
+        cipher,
+        transport,
+        max_attempts,
+        timeout,
+        mac_device=mac_device,
     )
 
     pack: dict | None = data.get("pack", None)
@@ -927,18 +942,40 @@ def _create_payload(
     return payload
 
 
+def _bind_ciphers(
+    version: EncryptionVersion | None, fallback: bool
+) -> list[CipherBase]:
+    """Return the ciphers a bind tries, in order.
+
+    The given version comes first, V1 when none is given. With fallback, the
+    other version follows. Every attempt uses the generic key of its version,
+    so the same version twice would only send the same request again.
+    """
+    first = version if version is not None else EncryptionVersion.V1
+    versions = [first]
+    if fallback:
+        versions.append(
+            EncryptionVersion.V2
+            if first == EncryptionVersion.V1
+            else EncryptionVersion.V1
+        )
+    return [get_cipher(v) for v in versions]
+
+
 async def gree_try_bind(
     mac_addr_controller: str,
     uid: int,
     version: EncryptionVersion | None,
     key: str | None,
     transport: GreeBaseTransport,
+    mac_device: str | None = None,
 ) -> BindingInfo:
     """Bind to a controller device and determine the correct encryption settings.
 
     Attempts binding using the provided encryption version and/or key when
     available. If binding fails, falls back to the default encryption
-    versions.
+    versions. A transport without bind_fallback (MQTT) tries only the
+    provided version, or V1 when none is given.
 
     Args:
         mac_addr_controller: The MAC address of the device that controls the sub devices
@@ -946,6 +983,7 @@ async def gree_try_bind(
         version: Encryption version for the given transport (Optional)
         key: Encryption key for the device (Optional)
         transport: Transport used to communicate with the device
+        mac_device: MAC of the device that asks for the bind, None for the controller
 
     Returns:
         The encryption key and version accepted by the device.
@@ -959,10 +997,9 @@ async def gree_try_bind(
     has_key = key is not None and bool(key.strip())
     redacted_key = redact_str(key)
 
-    ciphers: list[CipherBase] = []
+    ciphers = _bind_ciphers(version, transport.bind_fallback)
 
     if has_version:
-        ciphers.append(get_cipher(version))
         if has_key:
             _LOGGER.info(
                 "[%s] Trying to perform binding. Prefer provided version (%s) and key (%s)",
@@ -984,13 +1021,10 @@ async def gree_try_bind(
         )
     else:
         _LOGGER.info(
-            "[%s] Trying to perform binding. Testing both versions with generic keys",
+            "[%s] Trying to perform binding. Testing versions %s with generic keys",
             transport,
+            [int(cipher.version) for cipher in ciphers],
         )
-
-    # Fallback to both default ciphers
-    ciphers.append(get_cipher(EncryptionVersion.V1))
-    ciphers.append(get_cipher(EncryptionVersion.V2))
 
     for cipher in ciphers:
         _LOGGER.debug(
@@ -1004,8 +1038,14 @@ async def gree_try_bind(
         json_payload = _create_payload(pack, "pack", 1, mac_addr_controller, uid)
 
         try:
+            # The bind goes to the controller. A sub-unit may still get the
+            # reply on its own topic, so its MAC is passed when known.
             result = await gree_get_response_pack(
-                mac_addr_controller, json_payload, cipher, transport
+                mac_addr_controller,
+                json_payload,
+                cipher,
+                transport,
+                mac_device=mac_device,
             )
 
         except GreeError as err:
@@ -1165,6 +1205,7 @@ async def gree_get_status(
                 transport,
                 max_attempts,
                 timeout,
+                mac_device=mac_addr,
             )
             res = gree_process_status_pack(result, batched_props)
             status.update(res.prop_values)
@@ -1263,7 +1304,11 @@ async def gree_set_status(
 
     try:
         result = await gree_get_response_pack(
-            mac_addr_controller, json_payload, cipher, transport
+            mac_addr_controller,
+            json_payload,
+            cipher,
+            transport,
+            mac_device=mac_addr,
         )
 
     except GreeConnectionError, GreeProtocolError:
@@ -1319,6 +1364,7 @@ async def _gree_get_scan(
         {"t": GreeCommand.SCAN.value},
         cipher or get_cipher(EncryptionVersion.V1),
         transport,
+        mac_device=mac,
     )
 
     _LOGGER.debug("Got device info: %s", pack)
@@ -1454,6 +1500,8 @@ async def _get_sub_devices_list(
                 _create_get_subdevices_payload(form, mac_addr_controller, uid),
                 form_cipher,
                 transport,
+                # The list is asked of the gateway itself.
+                mac_device=mac_addr_controller,
             )
         except GreeConnectionError, GreeProtocolError:
             _LOGGER.debug(
@@ -1641,6 +1689,8 @@ async def gree_discover_device_local(
             {"t": GreeCommand.SCAN.value},
             get_cipher(EncryptionVersion.V1),
             transport,
+            # A local scan has no MAC yet; UDP ignores it anyway.
+            mac_device=None,
         )
     except Exception:
         _LOGGER.exception("Fail in targeted scan")

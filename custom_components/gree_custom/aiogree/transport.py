@@ -13,6 +13,66 @@ from .helpers import gree_decrypt_pack, gree_encrypt_pack
 
 _LOGGER = logging.getLogger(__name__)
 
+# The pack commands a reply can be checked against, with the list in the
+# request pack that the device echoes in its reply. These are the values of
+# GreeCommand.GET_STATE and GreeCommand.SET_STATE in api.py, which imports this
+# module, so the enum cannot be imported here.
+_ECHOED_LISTS: dict[str, str] = {"status": "cols", "cmd": "opt"}
+# The reply type of each of those commands. A reply of the other type is a
+# copy of the reply to another request, such as a late command reply while the
+# status read that follows the command waits.
+_REPLY_TYPES: dict[str, str] = {"status": "dat", "cmd": "res"}
+
+
+def make_reply_check(pack: Any, cipher: CipherBase) -> Callable[[str], bool] | None:
+    """Build a check that tells whether a raw reply belongs to this request pack.
+
+    The Gree cloud can send one response two or three times. A late copy of the
+    reply to the previous request then arrives while the next one waits. A
+    status reply echoes the requested cols and a command reply echoes the
+    requested opt, so a reply that names a column or option this request did
+    not ask for is a copy of another reply. So is a reply of the other type:
+    a command reply (t "res") while a status request waits, or the other way.
+
+    A device may answer fewer columns than asked, or none, so a subset is a
+    valid reply. The check only says False on that positive evidence. A missing
+    list, an undecryptable reply or any other error counts as a match, so the
+    normal error handling runs on it.
+
+    Returns None when the pack is not a status or command pack.
+    """
+    if not isinstance(pack, dict):
+        return None
+
+    command = pack.get("t")
+    if not isinstance(command, str) or command not in _ECHOED_LISTS:
+        return None
+    field = _ECHOED_LISTS[command]
+
+    requested = pack.get(field)
+    if not isinstance(requested, list):
+        return None
+
+    asked = {str(item) for item in requested}
+    other_reply_types = set(_REPLY_TYPES.values()) - {_REPLY_TYPES[command]}
+
+    def is_reply(raw_response: str) -> bool:
+        try:
+            response = gree_decrypt_pack(json.loads(raw_response), cipher)
+            reply_pack = response.get("pack")
+            if not isinstance(reply_pack, dict):
+                return True
+            if reply_pack.get("t") in other_reply_types:
+                return False
+            answered = reply_pack.get(field)
+            if not isinstance(answered, list):
+                return True
+            return {str(item) for item in answered} <= asked
+        except Exception:  # noqa: BLE001
+            return True
+
+    return is_reply
+
 
 class BindingInfo(NamedTuple):
     """Combination of key and encryption version from a binding procedure."""
@@ -26,6 +86,8 @@ class GreeBaseTransport(ABC):
     """Base transport interface."""
 
     batch_support: bool = False
+    # A bind that fails with the given version tries V1 and V2 in turn.
+    bind_fallback: bool = True
 
     def __init__(self) -> None:
         """Init transport."""
@@ -83,8 +145,13 @@ class GreeBaseTransport(ABC):
         cipher: CipherBase,
         max_attempts: int | None = None,
         timeout: float | None = None,
+        mac_device: str | None = None,
     ) -> dict[str, Any]:
-        """Send and receive a JSON payload."""
+        """Send and receive a JSON payload.
+
+        mac_device is the device the request is for. A transport that shares
+        one connection between devices uses it to match the response.
+        """
 
         requests: list[dict[str, Any]]
 
@@ -111,11 +178,18 @@ class GreeBaseTransport(ABC):
         responses: list[dict[str, Any]] = []
 
         for request in requests:
+            # Built from the plain pack: the encryption below replaces it.
+            is_reply = make_reply_check(request.get("pack"), cipher)
             request = gree_encrypt_pack(request, cipher)
 
             raw_request = json.dumps(request)
             raw_response = await self.request(
-                mac_controller, raw_request, max_attempts, timeout
+                mac_controller,
+                raw_request,
+                max_attempts,
+                timeout,
+                mac_device=mac_device,
+                is_reply=is_reply,
             )
 
             response = json.loads(raw_response)
@@ -155,11 +229,16 @@ class GreeBaseTransport(ABC):
         json_str: str,
         max_attempts: int | None = None,
         timeout: float | None = None,
+        mac_device: str | None = None,
+        is_reply: Callable[[str], bool] | None = None,
     ) -> str:
         """Send raw bytes and return the response.
 
         max_attempts and timeout override the transport's own retry count and
-        reply timeout for this one request.
+        reply timeout for this one request. mac_device is the device the
+        request is for, None for the controller itself. is_reply tells whether
+        a raw response belongs to this request. A transport that can receive
+        a reply meant for another request uses both; the others ignore them.
         """
 
     #

@@ -99,6 +99,7 @@ class DeviceApiClient:
                     preferred_version,
                     preferred_key,
                     self._transport,
+                    mac_device=self._mac,
                 )
 
             except Exception:

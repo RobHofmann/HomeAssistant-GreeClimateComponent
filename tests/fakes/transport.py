@@ -14,6 +14,7 @@ It answers with `FakeGreeDevice`, so the protocol itself is still the real
 thing. Only the wire is missing.
 """
 
+from collections.abc import Callable
 import json
 from typing import Any, override
 
@@ -71,8 +72,14 @@ class FakePushTransport(GreeBaseTransport):
         json_str: str,
         max_attempts: int | None = None,
         timeout: float | None = None,
+        mac_device: str | None = None,
+        is_reply: Callable[[str], bool] | None = None,
     ) -> str:
-        """Hand the request to the fake device and return its reply."""
+        """Hand the request to the fake device and return its reply.
+
+        The fake answers at once and only once, so mac_device and is_reply
+        are not needed.
+        """
         envelope = json.loads(json_str)
         self.device.requests.append(envelope)
 

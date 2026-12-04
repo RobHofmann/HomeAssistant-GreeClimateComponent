@@ -5,6 +5,7 @@ a change here reaches every device.
 """
 
 from aiogree.api import (
+    _bind_ciphers,
     _create_bind_pack,
     _create_get_status_pack,
     _create_payload,
@@ -138,3 +139,23 @@ def test_chunked_splits_and_keeps_the_rest() -> None:
 def test_chunked_on_an_empty_iterable() -> None:
     """Nothing in, nothing out."""
     assert not list(chunked([], 3))
+
+
+@pytest.mark.parametrize(
+    ("version", "fallback", "expected"),
+    [
+        (None, False, [EncryptionVersion.V1]),
+        (None, True, [EncryptionVersion.V1, EncryptionVersion.V2]),
+        (EncryptionVersion.V1, False, [EncryptionVersion.V1]),
+        (EncryptionVersion.V1, True, [EncryptionVersion.V1, EncryptionVersion.V2]),
+        (EncryptionVersion.V2, False, [EncryptionVersion.V2]),
+        (EncryptionVersion.V2, True, [EncryptionVersion.V2, EncryptionVersion.V1]),
+    ],
+)
+def test_a_bind_never_tries_one_version_twice(
+    version: EncryptionVersion | None,
+    fallback: bool,
+    expected: list[EncryptionVersion],
+) -> None:
+    """Every attempt uses the generic key, so a repeat sends the same request."""
+    assert [c.version for c in _bind_ciphers(version, fallback)] == expected

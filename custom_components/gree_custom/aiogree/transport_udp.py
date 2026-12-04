@@ -1,6 +1,7 @@
 """Handles UDP connections."""
 
 import asyncio
+from collections.abc import Callable
 import json
 import logging
 from typing import Any, cast, override
@@ -78,7 +79,7 @@ class GreeUdpTransport(GreeBaseTransport):
                 # when connecting, perform a targeted scan so the device can respond to the consecutive bind request
                 # if this fails, the device probably does not support local connections
                 await self.request_json(
-                    "", {"t": "scan"}, get_cipher(EncryptionVersion.V1)
+                    "", {"t": "scan"}, get_cipher(EncryptionVersion.V1), mac_device=None
                 )
             except GreeError:
                 self._reset_stream()
@@ -105,8 +106,14 @@ class GreeUdpTransport(GreeBaseTransport):
         json_str: str,
         max_attempts: int | None = None,
         timeout: float | None = None,
+        mac_device: str | None = None,
+        is_reply: Callable[[str], bool] | None = None,
     ) -> str:
-        """Send one request and wait for the reply, retrying up to max_attempts."""
+        """Send one request and wait for the reply, retrying up to max_attempts.
+
+        The socket talks to one device only, so mac_device and is_reply are
+        ignored.
+        """
         attempts = max_attempts or self.max_retries
         wait = timeout or self.timeout
         last_error: Exception | None = None
