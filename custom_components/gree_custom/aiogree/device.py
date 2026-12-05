@@ -1241,6 +1241,20 @@ class GreeDevice:
         half = any(self._state.get(prop) for prop in self._half_degree_props())
         return gree_get_target_temperature_c(raw_c, 1 if half else 0)
 
+    @property
+    def zone_target_set_by_controller(self) -> bool:
+        """Return True for a zone that reports Auto.
+
+        In Auto the zone controller sets the target of every zone itself and
+        puts back a target sent meanwhile. Only a reported Auto counts:
+        operation_mode also gives Auto for a mode it does not know.
+        """
+        return (
+            self._device_type is DeviceType.ZONE
+            and self._state.get(GreeProp.OP_MODE)
+            == ZONE_CONTROLLER_MODES_TO_RAW[OperationMode.auto]
+        )
+
     def set_target_temperature(self, value: float) -> None:
         """Set the target temperature in target_temperature_unit.
 

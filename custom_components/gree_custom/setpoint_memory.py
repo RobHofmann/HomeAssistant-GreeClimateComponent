@@ -69,6 +69,9 @@ class SetpointMemory:
         if (
             mode is not last_mode
             or temperature is None
+            # A unit uses its own setting in Auto, and a zone controller sets
+            # the targets of its zones itself. Nothing there is the user's.
+            or mode is OperationMode.auto
             # Sent and not confirmed yet: stored once the device reports it
             or device.has_held_values
             # An off unit keeps a mode and a target that are not in use. A
@@ -85,10 +88,16 @@ class SetpointMemory:
     def apply(self, device: GreeDevice, mode: OperationMode) -> bool:
         """Set the stored target of a mode on a device, without sending it.
 
+        Nothing is set for Auto: there the unit or the zone controller sets
+        the target itself.
+
         Returns:
             True if the device got a new target temperature to send
 
         """
+        if mode is OperationMode.auto:
+            return False
+
         stored = self._data.get(device.mac_address, {}).get(mode.name)
         if stored is None:
             return False
