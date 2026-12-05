@@ -23,6 +23,15 @@ STATUS_CANARY_PROP_MAX_REQUESTS = 2
 # large request does not stall the bind.
 PROBE_TIMEOUT = 5.0
 
+# A probe over a transport that never hands a late reply to a later request
+# (UDP: a request that times out resets its socket) waits only this long. A LAN
+# reply takes milliseconds, while a probe above the limit of some firmwares gets
+# no reply at all, so the full PROBE_TIMEOUT cost seconds at every start (issue
+# 635). Over MQTT a late reply of an earlier probe could pass a later probe the
+# unit did not answer and set the limit too high, so those probes keep
+# PROBE_TIMEOUT.
+PROBE_TIMEOUT_LOCAL = 2.0
+
 # After a command, the sent values are shown for at most this many seconds
 # while the device still reports the old ones. A VRF gateway caches the state of
 # its indoor units and can answer with the old state for a few seconds after a

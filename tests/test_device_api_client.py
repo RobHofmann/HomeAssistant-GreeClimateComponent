@@ -14,10 +14,10 @@ up with a wrong limit that stays until the next rebind.
 
 from collections.abc import AsyncIterator, Callable
 import logging
-from typing import override
+from typing import Any, override
 
 from aiogree import device_api_client
-from aiogree.api import POLLED_PROPS, GreeProp, gree_try_bind
+from aiogree.api import POLLED_PROPS, GreeProp, StatusResult, gree_try_bind
 from aiogree.cipher import EncryptionVersion
 from aiogree.const import (
     MIN_PACK_PROPS,
@@ -291,9 +291,10 @@ async def test_a_device_that_stays_silent_above_its_limit(
     """Some firmwares send no reply at all above their limit, not even an empty one.
 
     The probe still finds the limit. Each silent probe is sent once and waits
-    PROBE_TIMEOUT, so the transport retries do not multiply the bind time.
+    the probe timeout, so the transport retries do not multiply the bind time.
     """
     monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2, raising=False)
     device = FakeGreeDevice(silent_above=12)
     await device.start()
     transport = GreeUdpTransport(device.host, device.port, max_retries=3, timeout=0.3)
@@ -313,6 +314,74 @@ async def test_a_device_that_stays_silent_above_its_limit(
         "Status requests are limited to 12 columns" in line
         for line in gree_logs.messages()
     )
+
+
+def record_probe_timeouts(monkeypatch: pytest.MonkeyPatch) -> list[float | None]:
+    """Record the timeout that each column probe request gets.
+
+    A probe is the only status request with the throw-away name X00.
+    """
+    timeouts: list[float | None] = []
+    real_get_status = device_api_client.gree_get_status
+
+    async def spy(*args: Any, **kwargs: Any) -> StatusResult:
+        if "X00" in args[3]:
+            timeouts.append(args[8] if len(args) > 8 else kwargs.get("timeout"))
+        return await real_get_status(*args, **kwargs)
+
+    monkeypatch.setattr(device_api_client, "gree_get_status", spy)
+    return timeouts
+
+
+async def test_a_local_probe_waits_the_short_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue 635: a silent probe over UDP waited 5 s, twice per unit at every start.
+
+    A LAN reply comes in milliseconds, and a late UDP reply cannot answer the
+    next probe, so a local probe waits PROBE_TIMEOUT_LOCAL instead.
+    """
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.3)
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2, raising=False)
+    timeouts = record_probe_timeouts(monkeypatch)
+    device = FakeGreeDevice(silent_above=12)
+    await device.start()
+    client, transport = await connect(device)
+
+    try:
+        await client.bind(device.mac)
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    assert timeouts
+    assert set(timeouts) == {0.2}
+
+
+class FakeRepeatingTransport(FakePushTransport):
+    """A transport that can hand a late copy of a reply to a later request, as MQTT."""
+
+    repeats_replies = True
+
+
+async def test_a_probe_over_a_repeating_transport_keeps_the_long_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Over MQTT a late probe reply can answer a later probe the unit did not answer.
+
+    That would set the limit too high, so these probes keep PROBE_TIMEOUT.
+    """
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.3)
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2, raising=False)
+    timeouts = record_probe_timeouts(monkeypatch)
+    fake = FakeGreeDevice(max_columns=12)
+    client = DeviceApiClient(mac=fake.mac, userid=0)
+    await client.set_transport(FakeRepeatingTransport(fake))
+
+    await client.bind(fake.mac)
+
+    assert len(timeouts) > 1
+    assert set(timeouts) == {0.3}
 
 
 async def test_a_query_reports_what_the_device_left_out(

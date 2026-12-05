@@ -18,7 +18,7 @@ No Home Assistant imports here.
 | `device_api_client.py` | `DeviceApiClient`. Holds the transport and the controller MAC of one device. Binds through the transport and reads the key and cipher from it, so it does not keep its own. Runs the property queries. |
 | `device_state.py` | `DeviceState`. Raw values, pending values, info values, which props are polled. |
 | `helpers.py` | Encrypt and decrypt packs, temperature math, `TempOffsetResolver`, `redact_str`, `chunked`. |
-| `const.py` | Protocol constants: `MAX_PACK_SIZE`, `MIN_PACK_PROPS`, `STATUS_CANARY_PROP`, `PROBE_TIMEOUT`, `STATUS_CANARY_PROP_MAX_REQUESTS`, temperature and humidity ranges. |
+| `const.py` | Protocol constants: `MAX_PACK_SIZE`, `MIN_PACK_PROPS`, `STATUS_CANARY_PROP`, `PROBE_TIMEOUT`, `PROBE_TIMEOUT_LOCAL`, `STATUS_CANARY_PROP_MAX_REQUESTS`, temperature and humidity ranges. |
 | `errors.py` | Exceptions. `GreeConnectionError` means no answer. `GreeProtocolError` means a bad answer. `GreeBindingError` means the key exchange failed. |
 
 ## Home Assistant layer
