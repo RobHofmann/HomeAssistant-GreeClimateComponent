@@ -61,9 +61,9 @@ A zone controller is controlled locally. Add it with local discovery, or with bo
 | Entity | What it does |
 |---|---|
 | Switch with the name of the zone | Opens and closes the zone. It is the **Zone Switch** feature, so you can leave it out. Do that for a zone that must always stay open: turning such a zone off is refused by the controller or turns the whole system off. |
-| Target Temperature | The target temperature of the zone, in the unit of the controller: 16 to 30 °C, in half degrees when **Use half-degrees °C** is on, or 61 to 86 °F in whole degrees. Home Assistant shows it in your own unit. The wall panel shows only whole degrees in °C, so it shows 18 for 18.5. |
+| Target Temperature | The target temperature of the zone, in the unit of the controller: 16 to 30 °C, in half degrees when **Use half-degrees °C** is on, or 61 to 86 °F in whole degrees. Home Assistant shows it in your own unit. The wall panel shows only whole degrees in °C, so it shows 18 for 18.5. Unavailable in Auto, because the controller sets the target of every zone itself there (20 °C to heat, 25 °C to cool) and puts back a new value within about 20 seconds. |
 
-The wall panel remembers the target temperature of every zone for each mode, and sets them again when you change the mode on the panel. A mode change from Home Assistant does the same: the integration learns the values of each mode from what the zones report, and sends them when you change the mode of the AC unit. A mode the integration has not seen yet keeps the values the zones have. It covers every zone, as the panel does. To turn it off, turn off **Remember Target Temperature per Mode** in the options of the AC unit.
+The wall panel remembers the target temperature of every zone for each mode, and sets them again when you change the mode on the panel. A mode change from Home Assistant does the same: the integration learns the values of each mode from what the zones report, and sends them when you change the mode of the AC unit. A mode the integration has not seen yet keeps the values the zones have. Auto is left out, because the controller sets the targets there. It covers every zone, as the panel does. To turn it off, turn off **Remember Target Temperature per Mode** in the options of the AC unit.
 
 ## Sensors
 

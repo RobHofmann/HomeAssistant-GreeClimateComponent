@@ -29,6 +29,7 @@ from .fakes.device import FakeGreeDevice
 from .fakes.zone import FakeZoneController
 
 HEAT = 2
+AUTO = 5
 
 
 @pytest.fixture
@@ -292,6 +293,38 @@ async def test_a_closed_zone_still_learns(
     await poll(memory, zones)
 
     assert remembered(memory, zones, OperationMode.fan) == [18, 18, 18, 18]
+
+
+async def test_auto_is_not_learned(
+    controller: FakeZoneController, zones: list[GreeDevice]
+) -> None:
+    """In Auto the controller sets the zone targets itself. They are not the user's."""
+    memory = SetpointMemory()
+    panel_mode(controller, AUTO, [20, 20, 20, 20])
+
+    await poll(memory, zones)
+    await poll(memory, zones)
+    await poll(memory, zones)
+
+    assert memory.data == {}
+
+
+async def test_nothing_is_recalled_into_auto(
+    controller: FakeZoneController, zones: list[GreeDevice]
+) -> None:
+    """A value stored for Auto by an older version is not sent either."""
+    memory = SetpointMemory()
+    memory.restore(
+        {controller.zone_macs[0]: {"auto": {"temperature": 25.0, "unit": "C"}}}
+    )
+    await poll(memory, zones)
+    controller.reset_record()
+
+    changed = await recall(memory, zones, OperationMode.auto)
+
+    assert changed == []
+    assert temperatures(controller) == [18, 18, 18, 18]
+    assert not any(pack.get("t") == "cmd" for pack in controller.packs)
 
 
 async def test_the_option_is_on_the_ducted_unit_for_all_zones(

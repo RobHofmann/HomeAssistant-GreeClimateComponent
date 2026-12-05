@@ -109,6 +109,10 @@ NUMBER_TYPES: list[GreeNumberDescription] = [
         ),
         unit_func=lambda device: UNITS_GREE_TO_HA[device.target_temperature_unit],
         step_func=lambda device: device.target_temperature_step,
+        # In Auto the controller sets the target of every zone itself
+        additional_available_func=lambda device: (
+            not device.zone_target_set_by_controller
+        ),
         value_func=lambda device: device.target_temperature,
         set_func=lambda device, value: device.set_target_temperature(value),
         updates_device=True,
