@@ -1,0 +1,513 @@
+{
+  "config": {
+    "error": {
+      "unknown": "Niečo sa pokazilo, skúste to znova. Ak problém pretrváva, skontrolujte logy.",
+      "cannot_connect": "Nepodarilo sa pripojiť k zariadeniu. Skontrolujte nastavenie zariadenia a pripojenie k sieti a skúste to znova. Ak problém pretrváva, skontrolujte logy.",
+      "cannot_bind": "Nepodarilo sa nadviazať spojenie so zariadením. Nebolo možné zistiť verziu šifrovania ani šifrovací kľúč zariadenia. Ak problém pretrváva, skontrolujte logy.",
+      "invalid_network": "Neplatný CIDR. Príklad: 192.168.30.0/24",
+      "invalid_host": "Neplatná IP adresa. Príklad: 192.168.30.50",
+      "network_too_large": "Sieť prekračuje maximum 65536 hostiteľov (/16). Rozdeľte ju na viacero CIDR blokov alebo uveďte konkrétnych hostiteľov.",
+      "too_many_targets": "Zadané siete a hostitelia prekračujú maximum 65536 hostiteľov (/16). Rozdeľte ich na viacero CIDR blokov alebo uveďte konkrétnych hostiteľov.",
+      "cloud_bad_login": "Prihlásenie zlyhalo. Skontrolujte, či sú údaje správne, a skúste to znova.",
+      "cloud_unknown": "Chyba pri prihlasovaní. Skontrolujte logy a kontaktujte vývojárov",
+      "no_devices_selected": "Na pokračovanie vyberte aspoň jedno zariadenie",
+      "no_methods_selected": "Vyberte aspoň jeden spôsob vyhľadávania",
+      "cannot_connect_mqtt": "Nedá sa pripojiť ku cloudu Gree (MQTT). Skontrolujte údaje účtu. Ak chyba pretrváva, dôvod uvedený serverom nájdete v logu."
+    },
+    "abort": {
+      "reconfigure_successful": "Zariadenia boli úspešne prekonfigurované.",
+      "already_configured": "Zariadenie s touto MAC adresou je už nakonfigurované.",
+      "unique_id_mismatch": "Konfigurovaná položka nezodpovedá zámeru konfigurácie.",
+      "no_devices_to_add": "Nenašli sa žiadne nové zariadenia. Upravte možnosti vyhľadávania a skúste to znova.",
+      "import_failed": "Konfiguráciu YAML sa nepodarilo importovať. Dôvod nájdete v hlásení v sekcii Opravy a v logu.",
+      "legacy_migration_started": "Vaše zariadenia Gree 4.x sa presúvajú do tejto integrácie. Objavia sa o niekoľko sekúnd s rovnakými ID entít.",
+      "yaml_managed": "Táto položka je spravovaná v configuration.yaml. Upravte YAML a reštartujte Home Assistant. Zmeny vykonané tu by sa pri ďalšom spustení prepísali.",
+      "reauth_successful": "Účet Gree je znova prihlásený.",
+      "already_in_progress": "Nastavenie tohto účtu Gree už prebieha."
+    },
+    "step": {
+      "user": {
+        "title": "Nastavenie Gree Climate",
+        "description": "Zvoľte spôsob vyhľadania vášho zariadenia Gree",
+        "data": {
+          "discovery": "Spôsob vyhľadávania"
+        }
+      },
+      "cloud_add": {
+        "title": "Účet Gree",
+        "description": "Zadajte údaje na pripojenie k vášmu účtu Gree",
+        "data": {
+          "email": "E-mail",
+          "password": "Heslo",
+          "region": "Oblasť"
+        }
+      },
+      "local_add": {
+        "title": "Miestne vyhľadávanie",
+        "description": "Zariadenia sa automaticky vyhľadajú prehľadaním dostupných sietí.\n\nAk máte zariadenia v inej podsieti alebo VLAN, zadajte jednu či viacero sietí a/alebo konkrétne IP adresy, ktoré sa majú osloviť pomocou unicastu. Smerovanie medzi VLAN a pravidlá firewallu musia povoliť UDP port 7000 z Home Assistant do cieľovej podsiete.",
+        "data": {
+          "extra_scan_hosts": "Ďalší hostitelia",
+          "extra_scan_networks": "Ďalšie siete"
+        },
+        "data_description": {
+          "extra_scan_hosts": "(IP adresy, napr. 192.168.30.50, 192.168.30.51)",
+          "extra_scan_networks": "(CIDR, napr. 192.168.20.0/24, 192.168.30.0/24)"
+        }
+      },
+      "device_picker": {
+        "title": "Nájdené zariadenia",
+        "description": "Nájdené zariadenia Gree: {devices_found}. Vyberte zariadenia, ktoré chcete nakonfigurovať.\n\nPri opakovanom vyhľadávaní tento zoznam zobrazuje iba nové zariadenia a zariadenia s novým miestnym alebo cloudovým pripojením. Nevybrané zariadenia zostanú bez zmeny. Zariadenie odstránite voľbou Odstrániť zariadenia v ponuke.",
+        "data": {
+          "devices": "Zariadenia"
+        }
+      },
+      "connection_options": {
+        "title": "Možnosti pripojenia {device_idx} z {device_cnt}",
+        "description": "Nastavte možnosti pripojenia, ktoré sa použijú pre zariadenie:\n\n{device_name}\n\nZariadenia za rovnakou riadiacou jednotkou (VRF alebo zónovou) zdieľajú IP adresu, port a verziu šifrovania. Ak ich pri prekonfigurovaní zmeníte, ostatné zariadenia tejto riadiacej jednotky dostanú rovnaké hodnoty.",
+        "data": {
+          "disable_available_check": "Vypnúť kontrolu dostupnosti",
+          "encryption_key": "Šifrovací kľúč",
+          "scan_interval": "Interval aktualizácie (s)",
+          "uid": "ID používateľa"
+        },
+        "data_description": {
+          "encryption_key": "Ak zostane prázdne, zistí sa automaticky",
+          "scan_interval": "Ako často sa načítavajú údaje zo zariadenia (v sekundách)",
+          "uid": "Číslo ID používateľa, ktorému zariadenie patrí. Ak nie je známe, môže byť 0"
+        },
+        "sections": {
+          "local": {
+            "name": "Nastavenia miestneho pripojenia",
+            "data": {
+              "encryption_version": "Verzia šifrovania",
+              "host": "IP adresa (zistené: {discovered_ip})",
+              "mac_controller_local": "MAC miestneho riadiaceho zariadenia (zistené: {discovered_mac_local})",
+              "max_online_attempts": "Max. počet pokusov o pripojenie",
+              "port": "Port",
+              "timeout": "Časový limit pripojenia"
+            },
+            "data_description": {
+              "max_online_attempts": "Počet pokusov o komunikáciu so zariadením, kým sa označí ako nedostupné",
+              "timeout": "Časový limit pre každý pokus o pripojenie"
+            }
+          },
+          "cloud": {
+            "name": "Nastavenia cloudového pripojenia",
+            "data": {
+              "mac_controller_cloud": "MAC cloudového riadiaceho zariadenia (zistené: {discovered_mac_cloud})",
+              "prefer_cloud": "Uprednostniť cloudové pripojenie"
+            },
+            "data_description": {
+              "prefer_cloud": "Zariadenia uprednostňujú miestne pripojenie. Zaškrtnite, ak chcete, aby sa toto zariadenie pripájalo cez cloud"
+            }
+          }
+        }
+      },
+      "device_options": {
+        "title": "Funkcie zariadenia {device_idx} z {device_cnt}",
+        "description": "Gree API nemá spoľahlivý spôsob, ako zistiť funkcie podporované zariadením. Nastavte nižšie uvedené možnosti podľa svojich najlepších vedomostí o zariadení. Pridávajte alebo zapínajte iba funkcie, ktoré sa dajú pre vaše zariadenie nastaviť diaľkovým ovládačom jednotky alebo v aplikácii Gree.\n\n {device_name}",
+        "data": {
+          "name": "Názov zariadenia",
+          "hvac_modes": "Režimy HVAC",
+          "fan_modes": "Rýchlosti ventilátora",
+          "swing_modes": "Režimy zvislého natáčania",
+          "swing_horizontal_modes": "Režimy vodorovného natáčania",
+          "features": "Funkcie a režimy zariadenia",
+          "half_degrees": "Používať polovice stupňov °C",
+          "external_temperature_sensor": "Externý teplotný snímač",
+          "external_humidity_sensor": "Externý snímač vlhkosti",
+          "restore_states": "Obnoviť entity",
+          "setpoint_memory": "Pamätať cieľovú teplotu pre každý režim"
+        },
+        "data_description": {
+          "features": "Pri zóne zónovej riadiacej jednotky vynechajte Ovládanie zóny, ak musí zóna zostať vždy otvorená.",
+          "external_temperature_sensor": "Ak je nastavené, nahradí vstavaný teplotný snímač klimatizácie v údajoch entity Climate",
+          "external_humidity_sensor": "Ak je nastavené, nahradí vstavaný snímač vlhkosti klimatizácie v údajoch entity Climate",
+          "restore_states": "Ak je zaškrtnuté, pri spustení integrácie sa zariadenie nastaví na predchádzajúce stavy integrácie namiesto použitia aktuálneho stavu zariadenia.",
+          "setpoint_memory": "Ak je zaškrtnuté, cieľová teplota každého režimu sa zapamätá a znova nastaví pri zmene režimu z Home Assistant. Pri klimatizačnej jednotke zónovej riadiacej jednotky to platí pre všetky zóny, rovnako ako pri nástennom paneli. V režime Automaticky si jednotka ponecháva vlastné nastavenie.",
+          "half_degrees": "Nastavuje cieľovú teplotu v krokoch po 0,5 °C. Zapnite iba vtedy, ak diaľkový ovládač jednotky alebo aplikácia Gree dokáže nastaviť polovice stupňov. Niektoré jednotky odpovedajú na TemRec, StFahFlg, Add0.5 alebo Add0.1 a uložia si polovicu stupňa, ale napriek tomu bežia na celý stupeň: Home Assistant potom zobrazuje 22,5, zatiaľ čo jednotka beží na 22. V stupňoch Fahrenheita sú vždy celé stupne."
+        }
+      },
+      "reconfigure": {
+        "title": "Prekonfigurovať zariadenia",
+        "description": "Táto položka obsahuje zariadenia: {device_cnt}. Vyberte, čo chcete urobiť. Zmeny sa uložia, keď zvolíte Uložiť a znova načítať.",
+        "menu_options": {
+          "edit_device": "Upraviť zariadenie",
+          "rediscover": "Znova vyhľadať zariadenia",
+          "remove_devices": "Odstrániť zariadenia",
+          "finish": "Uložiť a znova načítať"
+        }
+      },
+      "rediscover": {
+        "title": "Znova vyhľadať zariadenia",
+        "description": "Týmto sa prihlásite do účtu Gree a vyhľadajú sa jeho zariadenia. Prihlásenie odhlási aplikáciu Gree.\n\nPrekonfigurovávate položku s cloudovým účtom. Chcete vyhľadať miestne zariadenia zodpovedajúce vašim cloudovým zariadeniam?",
+        "data": {
+          "include_local": "Zahrnúť miestne zariadenia"
+        }
+      },
+      "edit_device": {
+        "title": "Upraviť zariadenie",
+        "description": "Vyberte zariadenie na úpravu. Ak nezmeníte spôsob pripojenia, integrácia použije existujúce pripojenie a nebude sa prihlasovať do účtu Gree.",
+        "data": {
+          "devices": "Zariadenie"
+        }
+      },
+      "no_new_devices": {
+        "title": "Žiadne nové zariadenia",
+        "description": "Nenašli sa žiadne nové zariadenia ani nové pripojenia. IP adresy nájdených zariadení boli aktualizované.\n\nOdoslaním sa vrátite do ponuky. Zmeny sa uložia, keď zvolíte Uložiť a znova načítať."
+      },
+      "remove_devices": {
+        "title": "Odstrániť zariadenia",
+        "description": "Vyberte zariadenia, ktoré chcete z tejto položky odstrániť.",
+        "data": {
+          "devices": "Zariadenia"
+        }
+      }
+    }
+  },
+  "selector": {
+    "discovery": {
+      "options": {
+        "cloud": "Účet Gree Cloud",
+        "local": "Miestna sieť"
+      }
+    },
+    "encryption_version": {
+      "options": {
+        "0": "Automaticky zistiť",
+        "1": "V1",
+        "2": "V2"
+      }
+    },
+    "hvac_modes": {
+      "options": {
+        "auto": "Automaticky",
+        "cool": "Chladenie",
+        "dry": "Odvlhčovanie",
+        "fan_only": "Iba ventilátor",
+        "heat": "Kúrenie",
+        "off": "Vypnuté"
+      }
+    },
+    "fan_modes": {
+      "options": {
+        "auto": "Automaticky",
+        "low": "Nízka",
+        "medium_low": "Nižšia stredná",
+        "medium": "Stredná",
+        "medium_high": "Vyššia stredná",
+        "high": "Vysoká",
+        "turbo": "Turbo",
+        "quiet": "Tichý režim"
+      }
+    },
+    "swing_modes": {
+      "options": {
+        "default": "Predvolené",
+        "full_swing": "Natáčanie v celom rozsahu",
+        "fixed_upper": "Pevne v najvyššej polohe",
+        "fixed_upper_middle": "Pevne v hornej strednej polohe",
+        "fixed_middle": "Pevne v strednej polohe",
+        "fixed_lower_middle": "Pevne v dolnej strednej polohe",
+        "fixed_lower": "Pevne v najnižšej polohe",
+        "swing_lower": "Natáčanie v najnižšej oblasti",
+        "swing_lower_middle": "Natáčanie v dolnej strednej oblasti",
+        "swing_middle": "Natáčanie v strednej oblasti",
+        "swing_upper_middle": "Natáčanie v hornej strednej oblasti",
+        "swing_upper": "Natáčanie v najvyššej oblasti"
+      }
+    },
+    "swing_horizontal_modes": {
+      "options": {
+        "default": "Predvolené",
+        "full_swing": "Natáčanie v celom rozsahu",
+        "left": "Pevne v krajnej ľavej polohe",
+        "left_center": "Pevne v ľavej strednej polohe",
+        "center": "Pevne v strednej polohe",
+        "right_center": "Pevne v pravej strednej polohe",
+        "right": "Pevne v krajnej pravej polohe"
+      }
+    },
+    "features": {
+      "options": {
+        "beeper": "Pípanie",
+        "air": "Prívod čerstvého vzduchu",
+        "xfan": "X-Fan",
+        "sleep": "Nočný režim",
+        "eightdegheat": "Temperovanie 8 °C",
+        "lights": "Podsvietenie displeja",
+        "health": "Ionizácia (Health)",
+        "uv_lamp": "UV lampa",
+        "anti_direct_blow": "Proti priamemu fúkaniu",
+        "powersave": "Úsporný režim",
+        "light_sensor": "Automatický jas displeja",
+        "faults": "Detekcia porúch",
+        "humidity_control": "Odvlhčovanie",
+        "auxiliary_heat": "Prídavné kúrenie",
+        "compressor_running": "Kompresor v chode",
+        "zone": "Ovládanie zóny"
+      }
+    }
+  },
+  "device": {
+    "vrf_controller": {
+      "name": "VRF brána {mac}"
+    },
+    "zone_controller": {
+      "name": "Zónová riadiaca jednotka {mac}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Vnútorná teplota"
+      },
+      "outdoor_temperature": {
+        "name": "Vonkajšia teplota"
+      },
+      "room_humidity": {
+        "name": "Vnútorná vlhkosť"
+      },
+      "compressor_frequency": {
+        "name": "Frekvencia kompresora"
+      },
+      "compressor_temperature": {
+        "name": "Teplota kompresora"
+      },
+      "indoor_coil_temperature": {
+        "name": "Teplota výmenníka vnútornej jednotky"
+      },
+      "outdoor_coil_temperature": {
+        "name": "Teplota výmenníka vonkajšej jednotky"
+      }
+    },
+    "binary_sensor": {
+      "faults": {
+        "name": "Detekcia porúch"
+      },
+      "compressor_running": {
+        "name": "Kompresor v chode"
+      }
+    },
+    "climate": {
+      "hvac": {
+        "state_attributes": {
+          "fan_mode": {
+            "state": {
+              "auto": "Automaticky",
+              "low": "Nízka",
+              "medium_low": "Nižšia stredná",
+              "medium": "Stredná",
+              "medium_high": "Vyššia stredná",
+              "high": "Vysoká",
+              "turbo": "Turbo",
+              "quiet": "Tichý režim"
+            }
+          },
+          "swing_mode": {
+            "state": {
+              "default": "Predvolené",
+              "full_swing": "Natáčanie v celom rozsahu",
+              "fixed_upper": "Pevne v najvyššej polohe",
+              "fixed_upper_middle": "Pevne v hornej strednej polohe",
+              "fixed_middle": "Pevne v strednej polohe",
+              "fixed_lower_middle": "Pevne v dolnej strednej polohe",
+              "fixed_lower": "Pevne v najnižšej polohe",
+              "swing_lower": "Natáčanie v najnižšej oblasti",
+              "swing_lower_middle": "Natáčanie v dolnej strednej oblasti",
+              "swing_middle": "Natáčanie v strednej oblasti",
+              "swing_upper_middle": "Natáčanie v hornej strednej oblasti",
+              "swing_upper": "Natáčanie v najvyššej oblasti"
+            }
+          },
+          "swing_horizontal_mode": {
+            "state": {
+              "default": "Predvolené",
+              "full_swing": "Natáčanie v celom rozsahu",
+              "left": "Pevne v krajnej ľavej polohe",
+              "left_center": "Pevne v ľavej strednej polohe",
+              "center": "Pevne v strednej polohe",
+              "right_center": "Pevne v pravej strednej polohe",
+              "right": "Pevne v krajnej pravej polohe"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "target_temp_step": {
+        "name": "Krok teploty"
+      },
+      "humidity_control_target": {
+        "name": "Cieľová vlhkosť odvlhčovania"
+      },
+      "zone_target_temperature": {
+        "name": "Cieľová teplota"
+      }
+    },
+    "select": {
+      "temperature_units": {
+        "name": "Jednotky teploty"
+      },
+      "auxiliary_heat": {
+        "name": "Prídavné kúrenie",
+        "state": {
+          "off": "Vypnuté",
+          "always_on": "Vždy zapnuté",
+          "auto": "Automaticky"
+        }
+      },
+      "humidity_control": {
+        "name": "Odvlhčovanie",
+        "state": {
+          "disabled": "Vypnuté",
+          "target_dry": "Na cieľovú vlhkosť",
+          "smart_dry": "Automatické",
+          "continuous_dry": "Nepretržité"
+        }
+      }
+    },
+    "switch": {
+      "auto_light": {
+        "name": "Automatické podsvietenie displeja"
+      },
+      "auto_xfan": {
+        "name": "Automatický X-Fan"
+      },
+      "lights": {
+        "name": "Podsvietenie displeja"
+      },
+      "xfan": {
+        "name": "X-Fan"
+      },
+      "health": {
+        "name": "Ionizácia (Health)"
+      },
+      "uv_lamp": {
+        "name": "UV lampa"
+      },
+      "powersave": {
+        "name": "Úsporný režim"
+      },
+      "eightdegheat": {
+        "name": "Temperovanie 8 °C"
+      },
+      "sleep": {
+        "name": "Nočný režim"
+      },
+      "air": {
+        "name": "Prívod čerstvého vzduchu"
+      },
+      "anti_direct_blow": {
+        "name": "Proti priamemu fúkaniu"
+      },
+      "light_sensor": {
+        "name": "Automatický jas displeja"
+      },
+      "beeper": {
+        "name": "Pípanie"
+      }
+    }
+  },
+  "exceptions": {
+    "turbo_availability": {
+      "message": "Režim Turbo je dostupný iba v režimoch Chladenie a Kúrenie."
+    },
+    "entity_unavailable": {
+      "message": "Entita nie je dostupná."
+    },
+    "generic": {
+      "message": "Pri vykonávaní požadovanej zmeny nastal problém, pozrite si log integrácie."
+    },
+    "invalid_device_id": {
+      "message": "Pri vykonávaní akcie nastal problém. Bolo vybrané neplatné zariadenie."
+    },
+    "entry_not_loaded": {
+      "message": "Pri vykonávaní akcie nastal problém. Konfiguračná položka zariadenia nie je načítaná."
+    },
+    "config_entry_not_found": {
+      "message": "Pri vykonávaní akcie nastal problém. Konfiguračná položka zariadenia sa nenašla."
+    },
+    "invalid_config_data": {
+      "message": "Pri vykonávaní akcie nastal problém. Konfiguračná položka obsahuje neplatné údaje."
+    },
+    "humidity_mode_unavailable": {
+      "message": "Riadenie vlhkosti je dostupné iba v režimoch Chladenie a Odvlhčovanie."
+    },
+    "continuous_dry_unavailable": {
+      "message": "Voľba Nepretržité pri Riadení vlhkosti je dostupná iba v režime Odvlhčovanie."
+    },
+    "smart_dry_unavailable": {
+      "message": "Voľba Inteligentné pri Riadení vlhkosti je dostupná iba v režime Chladenie."
+    },
+    "remove_vrf_controller": {
+      "message": "Toto je VRF riadiaca jednotka. Najprv odstráňte jeho podriadené jednotky, riadiaca jednotka sa potom odstráni automaticky."
+    },
+    "bad_credentials": {
+      "message": "Cloud Gree odmietol uložené prihlásenie a nové prihlásenie s uloženými údajmi účtu zlyhalo. Prihláste sa znova."
+    },
+    "no_account_info": {
+      "message": "Údaje účtu Gree pre túto položku chýbajú. Prihláste sa znova."
+    },
+    "device_bind_failed": {
+      "message": "Nedá sa nadviazať spojenie so zariadením Gree {mac}. Skontrolujte pripojenie a šifrovací kľúč."
+    }
+  },
+  "issues": {
+    "device_connection_failed": {
+      "title": "Pripojenie k zariadeniu zlyhalo",
+      "description": "Nedá sa pripojiť k zariadeniu {device}."
+    },
+    "yaml_import_failed": {
+      "title": "Import YAML zlyhal",
+      "description": "Konfiguráciu YAML pre {item} sa nepodarilo importovať: {reason}"
+    },
+    "compressor_frequency_zero": {
+      "title": "Chod kompresora nefunguje na {device}",
+      "description": "Zariadenie {device} chladilo alebo kúrilo {minutes} minút a teplota v miestnosti bola aspoň o {delta} °C vzdialená od cieľovej teploty, ale frekvencia kompresora zostala 0. Táto jednotka pravdepodobne nehlási frekvenciu kompresora, takže funkcia Chod kompresora nemôže fungovať. Upravte zariadenie v integrácii Gree a v časti Funkcie a režimy zariadenia zrušte začiarknutie Chod kompresora. Táto správa zmizne, keď jednotka nahlási frekvenciu vyššiu ako 0."
+    },
+    "legacy_yaml": {
+      "title": "Aktualizujte konfiguráciu Gree z verzie 4.x",
+      "description": "Niektoré zariadenia Gree stále pochádzajú z konfigurácie Gree 4.x: z bloku `gree:` v `configuration.yaml` alebo ide o zariadenia nastavené v UI verzie 4.x, zatiaľ čo miestne zariadenia spravuje blok YAML. Táto verzia ich prevádza pri každom spustení, takže naďalej fungujú. Tento import staršej konfigurácie bude v niektorej z ďalších verzií odstránený.\n\nZakomentujte blok `gree:`. Potom vložte blok nižšie. Ak už máte blok `gree_custom:`, pridajte zariadenia nižšie namiesto toho pod jeho `devices:`. Potom reštartujte Home Assistant. Táto správa zmizne, keď od konfigurácie 4.x nebude závisieť žiadne zariadenie.\n\n```yaml\n{yaml}\n```"
+    },
+    "legacy_folder": {
+      "title": "Odstráňte staré súbory Gree 4.x",
+      "description": "Priečinok `custom_components/gree` z Gree 4.x je stále nainštalovaný. HACS ho pri inštalácii tejto verzie neodstráni. Zariadenia z Gree 4.x sú presunuté do tejto integrácie a staré konfiguračné položky 4.x sú zakázané.\n\nVymažte priečinok `custom_components/gree` a reštartujte Home Assistant. Staré konfiguračné položky zostanú zakázané. Odstrániť ich môžete pomocou samostatnej opravy."
+    },
+    "legacy_entries": {
+      "title": "Odstráňte staré konfiguračné položky Gree 4.x",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Odstráňte staré konfiguračné položky Gree 4.x",
+            "description": "Vaše zariadenia teraz bežia na tejto integrácii. Staré konfiguračné položky Gree 4.x sú stále zachované, ale zakázané.\n\nVyberte **Odstrániť** na odstránenie týchto starých položiek.",
+            "submit": "Odstrániť"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "get_prop_values_all": {
+      "name": "Načítať všetky vlastnosti",
+      "description": "Načíta všetky vlastnosti zariadenia Gree",
+      "fields": {
+        "device_id": {
+          "name": "ID zariadenia"
+        }
+      }
+    },
+    "get_prop_values": {
+      "name": "Načítať vlastnosti",
+      "description": "Načíta vlastnosti zariadenia Gree",
+      "fields": {
+        "device_id": {
+          "name": "ID zariadenia"
+        },
+        "prop_list": {
+          "name": "Zoznam vlastností na načítanie"
+        }
+      }
+    }
+  }
+}
