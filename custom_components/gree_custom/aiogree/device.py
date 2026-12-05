@@ -97,6 +97,13 @@ TELEMETRY_TEMPERATURE_WINDOWS_C: dict[GreeProp, tuple[float, float]] = {
 # offset" only by a raw value below -2.
 OUTDOOR_TEMPERATURE_WINDOW_C: tuple[float, float] = (-40.0, 60.0)
 
+# Raw room values that show a TemSen which is not a temperature. Some units
+# answer it with a small constant while EnvTem holds the room. Under 20 would
+# be below -20 degrees on a unit with the 40 offset, and an EnvTem of 40 or
+# more says the unit uses that offset.
+IMPLAUSIBLE_TEMSEN_RAW_BELOW = 20
+OFFSET_ENVTEM_RAW_FROM = 40
+
 
 class GreeDevice:
     """Representation of a Gree device."""
@@ -528,6 +535,16 @@ class GreeDevice:
 
         # Remove all unsupported properties
         self._state.invalidate_missing_properties()
+
+        # A TemSen that cannot be the room must not win over EnvTem only
+        # because it is not 0.
+        temsen = self._state.get(GreeProp.SENSOR_INDOOR_TEMPERATURE_1, 0)
+        envtem = self._state.get(GreeProp.SENSOR_INDOOR_TEMPERATURE_2, 0)
+        if (
+            0 < temsen < IMPLAUSIBLE_TEMSEN_RAW_BELOW
+            and envtem >= OFFSET_ENVTEM_RAW_FROM
+        ):
+            self._state.remove(GreeProp.SENSOR_INDOOR_TEMPERATURE_1)
 
         # Sensors should also be invalidated if their values are not expected (=0)
         self._indoor_temp_sensor_prop = self._state.invalidate_missing_property_group(
