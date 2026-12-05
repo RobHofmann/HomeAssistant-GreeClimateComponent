@@ -1593,6 +1593,7 @@ async def test_a_unit_that_binds_but_never_answers_a_status(
     # is 5 seconds each in real life. The probe budget is not what this test is
     # about, so shorten it.
     monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2)
     unit.answer_status = False
     transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.2)
     device = GreeDevice(name="Study", mac_addr=unit.mac)

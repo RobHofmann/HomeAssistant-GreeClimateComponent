@@ -19,6 +19,7 @@ from .cipher import CipherBase, EncryptionVersion, get_cipher
 from .const import (
     MIN_PACK_PROPS,
     PROBE_TIMEOUT,
+    PROBE_TIMEOUT_LOCAL,
     STATUS_CANARY_PROP,
     STATUS_CANARY_PROP_MAX_REQUESTS,
 )
@@ -191,6 +192,9 @@ class DeviceApiClient:
             return False
 
         props = [STATUS_CANARY_PROP, *[f"X{i:02d}" for i in range(count - 1)]]
+        timeout = (
+            PROBE_TIMEOUT if self._transport.repeats_replies else PROBE_TIMEOUT_LOCAL
+        )
 
         try:
             result = await gree_get_status(
@@ -202,7 +206,7 @@ class DeviceApiClient:
                 self._transport,
                 1,
                 None,
-                PROBE_TIMEOUT,
+                timeout,
             )
 
         except GreeError as err:

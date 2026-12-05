@@ -218,10 +218,11 @@ prop, and a device that goes quiet part way.
   test with a 5 second window takes 5 seconds. Keep windows short.
 - **Retries.** A full failure costs a few seconds. Pass `max_retries=1` in a
   test that is not about retrying.
-- **The column probe.** A probe waits `PROBE_TIMEOUT` (5 seconds) on a unit
-  that says nothing, and a bind runs up to six of them. Shorten it with
-  `monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)` in a test
-  about a silent unit.
+- **The column probe.** A probe waits `PROBE_TIMEOUT_LOCAL` (2 seconds) over
+  UDP and `PROBE_TIMEOUT` (5 seconds) over MQTT on a unit that says nothing,
+  and a bind runs up to six of them. Shorten both with
+  `monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)` and the same
+  call for `PROBE_TIMEOUT_LOCAL` in a test about a silent unit.
 - **The MQTT settle window.** The fake device sends the same reply to the same
   request, so a bind over `FakeMqttBroker` holds a reply a few times. The
   autouse fixture `fast_mqtt_settle` in `tests/conftest.py` sets
