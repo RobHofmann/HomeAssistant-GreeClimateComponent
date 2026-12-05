@@ -326,6 +326,38 @@ async def test_the_room_temperature_falls_back_to_envtem(
         await transport.disconnect()
 
 
+async def test_a_temsen_that_cannot_be_the_room_gives_way_to_envtem(
+    unit: FakeGreeDevice,
+) -> None:
+    """A unit that answers TemSen with a constant 8 shows EnvTem.
+
+    Seen on a U-WB05RT13V1.45 module: TemSen is always 8, EnvTem is the room.
+    """
+    unit.values.update({"TemSen": 8, "EnvTem": 67})
+    device, transport = await bind(unit)
+
+    try:
+        assert device.indoors_temperature_c == 27
+        assert device.supports_property(GreeProp("EnvTem"))
+        assert not device.supports_property(GreeProp("TemSen"))
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_low_temsen_without_the_offset_is_kept(
+    unit: FakeGreeDevice,
+) -> None:
+    """Both columns without the offset can be low, so TemSen stays."""
+    unit.values.update({"TemSen": 18, "EnvTem": 19})
+    device, transport = await bind(unit)
+
+    try:
+        assert device.indoors_temperature_c == 18
+        assert device.supports_property(GreeProp("TemSen"))
+    finally:
+        await transport.disconnect()
+
+
 async def test_the_outdoor_temperature_prefers_temssenout(
     unit: FakeGreeDevice,
 ) -> None:
