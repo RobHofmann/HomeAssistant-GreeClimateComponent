@@ -294,7 +294,7 @@ async def test_a_device_that_stays_silent_above_its_limit(
     the probe timeout, so the transport retries do not multiply the bind time.
     """
     monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
-    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2, raising=False)
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2)
     device = FakeGreeDevice(silent_above=12)
     await device.start()
     transport = GreeUdpTransport(device.host, device.port, max_retries=3, timeout=0.3)
@@ -342,7 +342,7 @@ async def test_a_local_probe_waits_the_short_timeout(
     next probe, so a local probe waits PROBE_TIMEOUT_LOCAL instead.
     """
     monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.3)
-    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2, raising=False)
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2)
     timeouts = record_probe_timeouts(monkeypatch)
     device = FakeGreeDevice(silent_above=12)
     await device.start()
@@ -372,7 +372,7 @@ async def test_a_probe_over_a_repeating_transport_keeps_the_long_timeout(
     That would set the limit too high, so these probes keep PROBE_TIMEOUT.
     """
     monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.3)
-    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2, raising=False)
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2)
     timeouts = record_probe_timeouts(monkeypatch)
     fake = FakeGreeDevice(max_columns=12)
     client = DeviceApiClient(mac=fake.mac, userid=0)
